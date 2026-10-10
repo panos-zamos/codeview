@@ -1,0 +1,16 @@
+/* Layout for the step 3 file view. The look and layout need the owner's sign-off (intent.md), so this page stays bare. */
+body { margin: 0; background: #fff; color: #1f2328; font: 14px/1.45 system-ui, sans-serif; }
+header { padding: 8px 16px; border-bottom: 1px solid #d0d7de; font: 13px/20px ui-monospace, "JetBrains Mono", "DejaVu Sans Mono", Menlo, monospace; overflow-wrap: anywhere; }
+header a { color: #0969da; text-decoration: none; }
+header a:hover { text-decoration: underline; }
+main { max-width: calc(120ch + 9ch); margin: 0 auto; padding: 0 16px; }
+.notice { padding: 16px 0; color: #59636e; }
+ul.entries { list-style: none; padding: 8px 0; margin: 0; font: 13px/20px ui-monospace, "JetBrains Mono", "DejaVu Sans Mono", Menlo, monospace; }
+ul.entries a { color: #0969da; text-decoration: none; }
+ul.entries .dir a { font-weight: 600; }
+h2 { font-size: 13px; margin: 16px 0 0; color: #59636e; font-weight: 600; }
+/* D003: CSS counters draw the line numbers. D006: 13px monospace on a 20px line. */
+pre.chroma { margin: 0; padding: 8px 0; font: 13px/20px ui-monospace, "JetBrains Mono", "DejaVu Sans Mono", Menlo, monospace; tab-size: 4; counter-reset: line; overflow-x: auto; }
+pre.chroma .line { display: block; counter-increment: line; }
+pre.chroma .line::before { content: counter(line); display: inline-block; width: 6ch; margin-right: 3ch; text-align: right; color: #8c959f; user-select: none; }
+pre.chroma .line.hl { background: #fff8c5; }
