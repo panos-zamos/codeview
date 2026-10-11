@@ -2,7 +2,7 @@
 
 codeview is a local web viewer for the source code in your own git repositories. It shows the files on disk, uncommitted edits included. It has no editor, so a read cannot change a file.
 
-codeview is in early development. The server, the repository discovery and the file view work. The path finder, the file tree and the systemd unit do not exist yet.
+codeview is in early development. The server, the repository discovery, the file view, the path finder and the file tree work. The systemd unit does not exist yet.
 
 ## Scope of the first version
 
@@ -49,10 +49,24 @@ These pasted forms redirect to the form above:
 2. A path that starts with `~/`.
 3. A `file://` URI, for example `/file:///home/you/code/app/main.go`.
 
-A path outside the repositories below the roots returns 404.
+A directory URL opens the file tree with that directory at the top.
+
+A path outside the configured roots returns 404.
+
+## Use
+
+1. Press `t` to find a file by a part of its path. Type the letters in order, for example `cvweb` for `codeview/internal/web/web.go`. Up and Down select a row, Enter opens it, and Escape closes the finder. The finder lists the files in the repositories, without the paths that `.gitignore` files ignore.
+2. Click a directory name in the tree to open it. Click the arrow after a directory name to put that directory at the top of the tree. Click `..` to move the top up one level.
+3. Click a line number to select the line. Click a second line number with Shift to select a range.
+4. Click "Copy path" to copy the file path. When a line is selected, the path ends in `:line`.
+5. Back and forward return to the earlier file at its earlier scroll position.
+
+A file larger than 1 MiB shows its size and no content.
 
 ## Test
 
 ```
 go test ./...
 ```
+
+The tests in `internal/web/browser_test.go` drive a headless Google Chrome or Chromium from `PATH`. Set `CODEVIEW_CHROME` to use another binary. With no browser, these tests skip.
