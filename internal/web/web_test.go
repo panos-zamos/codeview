@@ -524,26 +524,3 @@ func TestDirectoryShowsReadme(t *testing.T) {
 		t.Error("a large README shows its content")
 	}
 }
-
-// TestLookVersions checks D029: the flag value selects the class, the label
-// and the title prefix, and no value shows no label.
-func TestLookVersions(t *testing.T) {
-	s, _, repo := fixture(t)
-	file := urlpath.FileURL(filepath.Join(repo, "src", "main.go"))
-	body := do(t, s, "GET", file).Body.String()
-	if strings.Contains(body, "look-") || strings.Contains(body, `class="look"`) {
-		t.Errorf("no look: page has a look class or label:\n%.400s", body)
-	}
-	if err := s.SetLook("B"); err != nil {
-		t.Fatal(err)
-	}
-	body = do(t, s, "GET", file).Body.String()
-	for _, want := range []string{`<title>B · main.go</title>`, `look-b`, `<span class="look">version B</span>`} {
-		if !strings.Contains(body, want) {
-			t.Errorf("look b: page has no %q", want)
-		}
-	}
-	if err := s.SetLook("c"); err == nil {
-		t.Error("look c: no error")
-	}
-}

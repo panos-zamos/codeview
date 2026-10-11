@@ -35,8 +35,6 @@ go run ./cmd/codeview
 
 Then open `http://127.0.0.1:7810/`.
 
-The `-look` flag selects version `a` or `b` of the look, for the sign-off of the layout. Version A puts the code column in the centre. Version B puts it next to the tree. Each version shows its letter in the header and the page title. With no flag, codeview shows version A with no label.
-
 ## URLs
 
 The URL path of a file is `/file:` and then its absolute path. A line is `#L42`, and a range is `#L42-L60`.
