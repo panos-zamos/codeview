@@ -1,0 +1,18 @@
+# systemd user unit for codeview (D009, D032 to D036).
+# Copy this file to ~/.config/systemd/user/codeview.service. The README gives the steps.
+# The roots and the listen address are in ~/.config/codeview/config.json, not here (D013).
+
+[Unit]
+Description=codeview, a read-only web viewer for your own git repositories
+# After 5 failed starts in 60 seconds, systemd stops trying (D034).
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=exec
+ExecStart=%h/.local/bin/codeview
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=default.target
