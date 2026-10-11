@@ -8,6 +8,7 @@ package web
 import (
 	"embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
 	"io/fs"
@@ -164,35 +165,60 @@ func (s *Server) serveFile(w http.ResponseWriter, p string) {
 		Path:   p,
 		Crumbs: crumbs(p, root),
 		File:   true,
-		Size:   fi.Size(),
 	}
 	if top := s.treeTop(p); top != "" {
 		t := s.buildTree(top, p)
 		pg.Tree = &t
 	}
-	// D020: do not read or highlight a large file.
-	if fi.Size() > MaxFileSize {
-		pg.Large = true
-		pg.SizeText = sizeText(fi.Size())
-		s.write(w, pg)
-		return
-	}
-	// D008: read the file from disk at each request.
-	src, err := os.ReadFile(real)
-	if err != nil {
-		notFound(w)
-		return
-	}
-	out, err := render.File(p, src)
-	if err != nil {
+	c, err := readContent(p, real, fi)
+	if errors.Is(err, errRender) {
 		log.Printf("render %s: %v", p, err)
 		http.Error(w, "codeview cannot highlight this file.", http.StatusInternalServerError)
 		return
 	}
-	pg.Code = out.HTML
-	pg.Binary = out.Binary
-	pg.Size = int64(len(src))
+	if err != nil {
+		notFound(w)
+		return
+	}
+	pg.Content = c
 	s.write(w, pg)
+}
+
+// content is the part of a page that shows one file: the highlighted code,
+// or a notice for a binary or a large file.
+type content struct {
+	Code     template.HTML
+	Binary   bool
+	Large    bool
+	Size     int64
+	SizeText string
+}
+
+var errRender = errors.New("cannot highlight")
+
+// readContent reads and highlights the file p. Real is the resolved path of
+// p, and fi is its file info.
+func readContent(p, real string, fi os.FileInfo) (content, error) {
+	c := content{Size: fi.Size()}
+	// D020: do not read or highlight a large file.
+	if fi.Size() > MaxFileSize {
+		c.Large = true
+		c.SizeText = sizeText(fi.Size())
+		return c, nil
+	}
+	// D008: read the file from disk at each request.
+	src, err := os.ReadFile(real)
+	if err != nil {
+		return c, err
+	}
+	out, err := render.File(p, src)
+	if err != nil {
+		return c, fmt.Errorf("%w: %v", errRender, err)
+	}
+	c.Code = out.HTML
+	c.Binary = out.Binary
+	c.Size = int64(len(src))
+	return c, nil
 }
 
 // sizeText gives a file size in MiB or KiB, with the exact byte count.
@@ -222,14 +248,47 @@ func (s *Server) serveDir(w http.ResponseWriter, p, real, root string) {
 	}
 	t := s.buildTree(p, "")
 	t.Entries = entries
-	s.write(w, page{
+	pg := page{
 		Title:  filepath.Base(p) + "/",
 		Path:   p,
 		Crumbs: crumbs(p, root),
 		Dir:    true,
 		Count:  len(entries),
 		Tree:   &t,
-	})
+	}
+	for i, e := range entries {
+		if e.Dir || !strings.EqualFold(e.Name, "README.md") {
+			continue
+		}
+		if rm := s.readme(e); rm != nil {
+			pg.Readme = rm
+			entries[i].Current = true
+		}
+		break
+	}
+	s.write(w, pg)
+}
+
+// readme is a README.md that a directory page shows (D028).
+type readme struct {
+	Name    string
+	URL     string
+	Content content
+}
+
+// readme reads the README.md of the tree row e. It applies the same checks
+// as a file URL. It returns nil when the file cannot be shown.
+func (s *Server) readme(e node) *readme {
+	real, _, fi, ok := s.resolve(e.Path)
+	if !ok || !fi.Mode().IsRegular() {
+		return nil
+	}
+	c, err := readContent(e.Path, real, fi)
+	if err != nil {
+		log.Printf("readme %s: %v", e.Path, err)
+		return nil
+	}
+	return &readme{Name: e.Name, URL: e.URL, Content: c}
 }
 
 // serveTreeLevel writes the rows of one directory as an HTML fragment, for
@@ -336,19 +395,16 @@ func crumbs(p, root string) []crumb {
 type page struct {
 	Title string
 	// Path is the absolute path of the file or directory, as the URL names it.
-	Path     string
-	Crumbs   []crumb
-	Tree     *tree
-	Code     template.HTML
-	Binary   bool
-	Large    bool
-	Size     int64
-	SizeText string
-	File     bool
-	Dir      bool
-	Count    int
-	Groups   []repoGroup
-	Home     bool
+	Path    string
+	Crumbs  []crumb
+	Tree    *tree
+	Content content
+	File    bool
+	Dir     bool
+	Count   int
+	Readme  *readme
+	Groups  []repoGroup
+	Home    bool
 }
 
 func (s *Server) write(w http.ResponseWriter, p page) {
@@ -380,15 +436,13 @@ var pageTmpl = template.Must(template.New("page").Parse(`<!doctype html>
 {{- end}}
 <main data-path="{{.Path}}"{{if .File}} data-kind="file"{{else if .Dir}} data-kind="dir"{{end}}>
 {{- if .File}}
-{{- if .Large}}
-<p class="notice">This file is too large to show ({{.SizeText}}). codeview shows files up to 1 MiB.</p>
-{{- else if .Binary}}
-<p class="notice">This is a binary file ({{.Size}} bytes). codeview does not show its content.</p>
-{{- else}}
-{{.Code}}
-{{- end}}
+{{template "content" .Content}}
 {{- else if .Dir}}
 <p class="notice">{{.Count}} entries. Open a file in the tree, or press t to find a file.</p>
+{{- with .Readme}}
+<p class="readme-head"><a href="{{.URL}}">{{.Name}}</a></p>
+{{template "content" .Content}}
+{{- end}}
 {{- else if .Home}}
 {{- range .Groups}}
 <h2><a href="{{.RootURL}}">{{.Root}}</a></h2>
@@ -404,5 +458,14 @@ var pageTmpl = template.Must(template.New("page").Parse(`<!doctype html>
 </body>
 </html>
 {{define "header"}}<a href="/">codeview</a> {{range .Crumbs}}/{{if .URL}}<a href="{{.URL}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}{{end}}{{if .File}} <button type="button" class="copy" data-path="{{.Path}}" title="Copy the file path, with :line when a line is selected">Copy path</button>{{end}}{{end}}
+{{define "content"}}
+{{- if .Large}}
+<p class="notice">This file is too large to show ({{.SizeText}}). codeview shows files up to 1 MiB.</p>
+{{- else if .Binary}}
+<p class="notice">This is a binary file ({{.Size}} bytes). codeview does not show its content.</p>
+{{- else}}
+{{.Code}}
+{{- end}}
+{{- end}}
 {{define "rows"}}{{range .}}<li class="{{if .Dir}}d{{else}}f{{end}}{{if .Open}} open{{end}}{{if .Current}} cur{{end}}" data-path="{{.Path}}"><a class="n" href="{{.URL}}">{{.Name}}</a>{{if .Dir}}<a class="scope" href="{{.URL}}" title="Scope the tree to this folder">&#8594;</a>{{end}}{{if .Open}}<ul>{{template "rows" .Children}}</ul>{{end}}</li>
 {{end}}{{end}}`))

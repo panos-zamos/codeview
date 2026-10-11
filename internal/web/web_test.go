@@ -471,3 +471,56 @@ func TestLargeFileNotice(t *testing.T) {
 		t.Error("the large file page shows the content")
 	}
 }
+
+// TestDirectoryShowsReadme checks D028: a directory page shows the README.md
+// of that directory, the URL stays the directory URL, and the README goes
+// through the same checks as a file URL.
+func TestDirectoryShowsReadme(t *testing.T) {
+	s, root, repo := fixture(t)
+	src := filepath.Join(repo, "src")
+	readme := filepath.Join(src, "readme.md")
+	if err := os.WriteFile(readme, []byte("# Shown title\n\nShown text.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rec := do(t, s, "GET", urlpath.FileURL(src))
+	body := rec.Body.String()
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET %s = %d, want 200 with no redirect", src, rec.Code)
+	}
+	if !strings.Contains(body, `<p class="readme-head"><a href="`+urlpath.FileURL(readme)+`">readme.md</a></p>`) {
+		t.Errorf("directory page has no link to its README:\n%s", body)
+	}
+	if !strings.Contains(body, "Shown title") || !strings.Contains(body, `class="chroma"`) {
+		t.Errorf("directory page does not show the highlighted README:\n%s", body)
+	}
+	if tr := treeOf(t, body); !strings.Contains(tr, `class="f cur" data-path="`+readme+`"`) {
+		t.Errorf("the README row is not marked:\n%s", tr)
+	}
+	if !strings.Contains(body, `data-root="`+src+`"`) {
+		t.Error("the tree top is not the directory")
+	}
+
+	// A directory with no README.md shows only the notice.
+	if body := do(t, s, "GET", urlpath.FileURL(repo)).Body.String(); strings.Contains(body, "readme-head") {
+		t.Errorf("directory with no README shows one:\n%s", body)
+	}
+
+	// A README.md that links to a file outside the roots does not show.
+	loose := filepath.Join(root, "loose")
+	if err := os.Symlink(filepath.Join(filepath.Dir(root), "outside", "secret"), filepath.Join(loose, "README.md")); err != nil {
+		t.Fatal(err)
+	}
+	if body := do(t, s, "GET", urlpath.FileURL(loose)).Body.String(); strings.Contains(body, "readme-head") || strings.Contains(body, "secret\n") {
+		t.Errorf("directory page shows a README outside the roots:\n%s", body)
+	}
+
+	// A README.md larger than the cap of D020 shows the notice and no content.
+	big := strings.Repeat("y", MaxFileSize+1)
+	if err := os.WriteFile(readme, []byte(big), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	body = do(t, s, "GET", urlpath.FileURL(src)).Body.String()
+	if !strings.Contains(body, "too large") || strings.Contains(body, strings.Repeat("y", 100)) {
+		t.Error("a large README shows its content")
+	}
+}
