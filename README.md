@@ -35,6 +35,8 @@ go run ./cmd/codeview
 
 Then open `http://127.0.0.1:7810/`.
 
+The `-look` flag selects version `a` or `b` of the look, for the sign-off of the layout. Version A puts the code column in the centre. Version B puts it next to the tree. Each version shows its letter in the header and the page title. With no flag, codeview shows version A with no label.
+
 ## URLs
 
 The URL path of a file is `/file:` and then its absolute path. A line is `#L42`, and a range is `#L42-L60`.
@@ -49,7 +51,7 @@ These pasted forms redirect to the form above:
 2. A path that starts with `~/`.
 3. A `file://` URI, for example `/file:///home/you/code/app/main.go`.
 
-A directory URL opens the file tree with that directory at the top.
+A directory URL opens the file tree with that directory at the top. When the directory holds a `README.md`, the directory page shows it below the entry count.
 
 A path outside the configured roots returns 404.
 
@@ -57,7 +59,7 @@ A path outside the configured roots returns 404.
 
 1. Press `t` to find a file by a part of its path. Type the letters in order, for example `cvweb` for `codeview/internal/web/web.go`. Up and Down select a row, Enter opens it, and Escape closes the finder. The finder lists the files in the repositories, without the paths that `.gitignore` files ignore.
 2. Click a directory name in the tree to open it. Click the arrow after a directory name to put that directory at the top of the tree. Click `..` to move the top up one level.
-3. Click a line number to select the line. Click a second line number with Shift to select a range.
+3. Click a line number to select the line. Click a second line number with Shift to select a range. Click the number of the one selected line again to clear the selection.
 4. Click "Copy path" to copy the file path. When a line is selected, the path ends in `:line`.
 5. Back and forward return to the earlier file at its earlier scroll position.
 
