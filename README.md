@@ -33,7 +33,7 @@ Name only directories that hold personal repositories. codeview shows each repos
 go run ./cmd/codeview
 ```
 
-Then open `http://127.0.0.1:7810/`.
+Then open `http://127.0.0.1:7810/`. If the user service already uses port 7810, give a config file with another `listen` port.
 
 ## Install as a user service
 
