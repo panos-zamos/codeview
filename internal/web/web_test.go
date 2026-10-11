@@ -322,8 +322,9 @@ func TestPathListHoldsAllRepositories(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
 		t.Fatal(err)
 	}
-	if len(list.Roots) != 2 || list.Roots[0] != rootA || list.Roots[1] != rootB {
-		t.Errorf("roots = %v", list.Roots)
+	wantRepos := []string{filepath.Join(rootA, "group", "two"), filepath.Join(rootA, "one"), filepath.Join(rootB, "three")}
+	if strings.Join(list.Repos, " ") != strings.Join(wantRepos, " ") {
+		t.Errorf("repos = %v, want %v", list.Repos, wantRepos)
 	}
 	got := map[string]bool{}
 	for _, p := range list.Paths {

@@ -1,16 +1,53 @@
-/* Layout for the step 3 file view. The look and layout need the owner's sign-off (intent.md), so this page stays bare. */
+/* Layout for step 4: the tree shell of D005 with the sizes of D006. The look and layout need the owner's sign-off (intent.md), so the styling stays bare (D018). */
 body { margin: 0; background: #fff; color: #1f2328; font: 14px/1.45 system-ui, sans-serif; }
 header { padding: 8px 16px; border-bottom: 1px solid #d0d7de; font: 13px/20px ui-monospace, "JetBrains Mono", "DejaVu Sans Mono", Menlo, monospace; overflow-wrap: anywhere; }
 header a { color: #0969da; text-decoration: none; }
 header a:hover { text-decoration: underline; }
+header button.copy { margin-left: 8px; font: 12px/18px system-ui, sans-serif; padding: 0 8px; border: 1px solid #d0d7de; border-radius: 4px; background: #f6f8fa; color: #1f2328; cursor: pointer; }
 main { max-width: calc(120ch + 9ch); margin: 0 auto; padding: 0 16px; }
 .notice { padding: 16px 0; color: #59636e; }
 ul.entries { list-style: none; padding: 8px 0; margin: 0; font: 13px/20px ui-monospace, "JetBrains Mono", "DejaVu Sans Mono", Menlo, monospace; }
 ul.entries a { color: #0969da; text-decoration: none; }
 ul.entries .dir a { font-weight: 600; }
 h2 { font-size: 13px; margin: 16px 0 0; color: #59636e; font-weight: 600; }
+
+/* D005: a 280px tree on the left, the code in the centre. Each pane scrolls on its own. */
+body.shell { display: grid; grid-template-columns: 280px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); height: 100vh; overflow: hidden; }
+body.shell header { grid-column: 1 / -1; }
+body.shell main { max-width: none; margin: 0; overflow: auto; }
+body.shell main > pre.chroma, body.shell main > .notice { max-width: calc(120ch + 9ch); margin-left: auto; margin-right: auto; }
+nav.tree { overflow: auto; border-right: 1px solid #d0d7de; padding: 4px 0 16px; font: 13px/20px ui-monospace, "JetBrains Mono", "DejaVu Sans Mono", Menlo, monospace; white-space: nowrap; }
+nav.tree a { color: #1f2328; text-decoration: none; }
+nav.tree .tree-head { padding: 0 8px 4px; font-weight: 600; }
+nav.tree .tree-head .up { color: #0969da; padding-right: 4px; }
+nav.tree ul { list-style: none; margin: 0; padding: 0; }
+nav.tree ul ul { padding-left: 2ch; }
+nav.tree li > a.n { display: inline-block; padding: 0 8px; }
+nav.tree li > a.n:hover { text-decoration: underline; }
+nav.tree li.d > a.n::before { content: "+ "; color: #8c959f; }
+nav.tree li.d.open > a.n::before { content: "- "; }
+nav.tree li.f > a.n::before { content: "  "; white-space: pre; }
+nav.tree li.d:not(.open) > ul { display: none; }
+nav.tree li.cur > a.n { background: #ddf4ff; }
+nav.tree a.scope { visibility: hidden; color: #0969da; padding: 0 4px; }
+nav.tree li:hover > a.scope { visibility: visible; }
+
+/* D004: the finder is an overlay, not a page. */
+.finder { position: fixed; inset: 0; background: rgba(31, 35, 40, 0.25); display: flex; justify-content: center; align-items: flex-start; padding-top: 10vh; }
+.finder[hidden] { display: none; }
+.finder-box { width: min(760px, 92vw); background: #fff; border: 1px solid #d0d7de; border-radius: 6px; box-shadow: 0 8px 24px rgba(31, 35, 40, 0.2); font: 13px/20px ui-monospace, "JetBrains Mono", "DejaVu Sans Mono", Menlo, monospace; }
+.finder-input { box-sizing: border-box; width: 100%; padding: 8px 12px; border: 0; border-bottom: 1px solid #d0d7de; font: inherit; outline: none; }
+.finder-list { list-style: none; margin: 0; padding: 4px 0; max-height: 60vh; overflow: auto; }
+.finder-list a { display: block; padding: 0 12px; color: #1f2328; text-decoration: none; overflow-wrap: anywhere; }
+.finder-list b { color: #0969da; }
+.finder-list li[aria-selected="true"] { background: #ddf4ff; }
+.finder-foot { padding: 4px 12px; border-top: 1px solid #d0d7de; color: #59636e; font: 12px/18px system-ui, sans-serif; }
+
 /* D003: CSS counters draw the line numbers. D006: 13px monospace on a 20px line. */
 pre.chroma { margin: 0; padding: 8px 0; font: 13px/20px ui-monospace, "JetBrains Mono", "DejaVu Sans Mono", Menlo, monospace; tab-size: 4; counter-reset: line; overflow-x: auto; }
 pre.chroma .line { display: block; counter-increment: line; }
-pre.chroma .line::before { content: counter(line); display: inline-block; width: 6ch; margin-right: 3ch; text-align: right; color: #8c959f; user-select: none; }
+pre.chroma .line::before { content: counter(line); display: inline-block; width: 6ch; margin-right: 3ch; text-align: right; color: #8c959f; user-select: none; cursor: pointer; }
 pre.chroma .line.hl { background: #fff8c5; }
+/* D010: a block of 500 lines paints only when it is near the view. */
+pre.chroma .chunk { display: block; content-visibility: auto; }
+pre.chroma .chunk-lines { display: block; }

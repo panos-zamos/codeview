@@ -260,16 +260,17 @@ func (s *Server) serveTreeLevel(w http.ResponseWriter, p string) {
 // pathList is the body of /api/paths: the files of all repositories as one
 // flat list (spec node one-path-list, D004).
 type pathList struct {
-	// Roots are the configured roots, resolved. The finder matches the part
-	// of each path below its root.
-	Roots []string `json:"roots"`
+	// Repos are the repository paths. The finder matches the part of each
+	// path from the name of its repository on (D022).
+	Repos []string `json:"repos"`
 	// Paths are absolute paths, with symbolic links of the roots resolved.
 	Paths []string `json:"paths"`
 }
 
 func (s *Server) servePaths(w http.ResponseWriter) {
-	list := pathList{Roots: s.index.Roots(), Paths: []string{}}
+	list := pathList{Repos: []string{}, Paths: []string{}}
 	for _, r := range s.index.Repos() {
+		list.Repos = append(list.Repos, r.Path)
 		files, err := roots.Files(r.Path)
 		if err != nil {
 			log.Printf("list files of %s: %v", r.Path, err)
@@ -277,9 +278,6 @@ func (s *Server) servePaths(w http.ResponseWriter) {
 		for _, f := range files {
 			list.Paths = append(list.Paths, r.Path+"/"+f)
 		}
-	}
-	if list.Roots == nil {
-		list.Roots = []string{}
 	}
 	h := w.Header()
 	h.Set("Content-Type", "application/json")
