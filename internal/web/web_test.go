@@ -119,12 +119,28 @@ func TestPathOutsideRootsIs404(t *testing.T) {
 	if rec := do(t, s, "GET", loc); rec.Code != http.StatusNotFound {
 		t.Errorf("GET %s = %d, want 404", loc, rec.Code)
 	}
-	// D014: each path below a root is served, also outside a repository.
+}
+
+// TestPathBelowRootIsServed checks D014: each path below a root is served,
+// also outside a repository, and also through a link that stays below the root.
+func TestPathBelowRootIsServed(t *testing.T) {
+	s, root, repo := fixture(t)
+	links := map[string]string{
+		filepath.Join(repo, "inside"): filepath.Join(repo, "src", "main.go"),
+		filepath.Join(repo, "loose"):  filepath.Join(root, "loose", "note.txt"),
+	}
+	for link, target := range links {
+		if err := os.Symlink(target, link); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for _, p := range []string{
 		filepath.Join(repo, "src", "main.go"),
 		filepath.Join(root, "loose", "note.txt"),
 		filepath.Join(root, "loose"),
 		root,
+		filepath.Join(repo, "inside"),
+		filepath.Join(repo, "loose"),
 	} {
 		if rec := do(t, s, "GET", urlpath.FileURL(p)); rec.Code != http.StatusOK {
 			t.Errorf("GET %s = %d, want 200", p, rec.Code)
@@ -138,8 +154,6 @@ func TestSymlinkOutOfRootIs404(t *testing.T) {
 	links := map[string]string{
 		filepath.Join(repo, "leak"):    filepath.Join(base, "outside", "secret"),
 		filepath.Join(repo, "leakdir"): filepath.Join(base, "outside"),
-		filepath.Join(repo, "loose"):   filepath.Join(root, "loose", "note.txt"),
-		filepath.Join(repo, "inside"):  filepath.Join(repo, "src", "main.go"),
 		filepath.Join(root, "up"):      base,
 	}
 	for link, target := range links {
@@ -160,12 +174,6 @@ func TestSymlinkOutOfRootIs404(t *testing.T) {
 		}
 		if strings.Contains(rec.Body.String(), "secret") && !strings.Contains(target, "secret") {
 			t.Errorf("GET %s shows the target", target)
-		}
-	}
-	// A link that stays below the root is served.
-	for _, name := range []string{"inside", "loose"} {
-		if rec := do(t, s, "GET", urlpath.FileURL(filepath.Join(repo, name))); rec.Code != http.StatusOK {
-			t.Errorf("link %s below the root = %d, want 200", name, rec.Code)
 		}
 	}
 }
