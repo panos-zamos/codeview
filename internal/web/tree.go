@@ -1,0 +1,127 @@
+package web
+
+import (
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"codeview/internal/urlpath"
+)
+
+// node is one row of the file tree.
+type node struct {
+	Name string
+	// Path is the absolute path as the URL names it. Symbolic links stay.
+	Path string
+	URL  string
+	Dir  bool
+	// Open is true when the page already holds the children of this row.
+	Open     bool
+	Current  bool
+	Children []node
+}
+
+// tree is the left pane of D005. Its top is one directory.
+type tree struct {
+	Root    string
+	Name    string
+	URL     string
+	UpURL   string
+	Entries []node
+}
+
+// listDir returns the entries of the directory p, one level only (spec node
+// one-level-load). Directories come first. It leaves out each .git entry.
+// Real is the resolved path of p.
+func listDir(p, real string) ([]node, error) {
+	des, err := os.ReadDir(real)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]node, 0, len(des))
+	for _, de := range des {
+		if de.Name() == ".git" {
+			continue
+		}
+		child := filepath.Join(p, de.Name())
+		isDir := de.IsDir()
+		if de.Type()&fs.ModeSymlink != 0 {
+			if fi, err := os.Stat(filepath.Join(real, de.Name())); err == nil {
+				isDir = fi.IsDir()
+			}
+		}
+		out = append(out, node{Name: de.Name(), Path: child, URL: urlpath.FileURL(child), Dir: isDir})
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Dir && !out[j].Dir })
+	return out, nil
+}
+
+// below reports whether p, with symbolic links resolved, is below a root.
+func (s *Server) below(p string) bool {
+	real, err := filepath.EvalSymlinks(p)
+	if err != nil {
+		return false
+	}
+	_, ok := s.index.RootFor(real)
+	return ok
+}
+
+// treeTop returns the directory at the top of the tree for the file p: the
+// nearest directory above p that holds a .git entry. When no such directory
+// is below a root, it returns the highest directory above p that is below a
+// root.
+func (s *Server) treeTop(p string) string {
+	top := ""
+	for dir := filepath.Dir(p); ; dir = filepath.Dir(dir) {
+		if !s.below(dir) {
+			break
+		}
+		top = dir
+		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
+			return dir
+		}
+		if dir == "/" {
+			break
+		}
+	}
+	return top
+}
+
+// buildTree returns the tree with top at its top. When open is a path below
+// top, the tree holds each directory from top down to open, so the row of
+// open shows. A directory that cannot be read gives an empty level.
+func (s *Server) buildTree(top, open string) tree {
+	t := tree{Root: top, Name: filepath.Base(top), URL: urlpath.FileURL(top)}
+	if top == "/" {
+		t.Name = "/"
+	}
+	if parent := filepath.Dir(top); parent != top && s.below(parent) {
+		t.UpURL = urlpath.FileURL(parent)
+	}
+	t.Entries = s.level(top, open)
+	return t
+}
+
+func (s *Server) level(dir, open string) []node {
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return nil
+	}
+	nodes, err := listDir(dir, real)
+	if err != nil {
+		return nil
+	}
+	for i := range nodes {
+		n := &nodes[i]
+		switch {
+		case n.Path == open:
+			n.Current = true
+		case n.Dir && strings.HasPrefix(open, n.Path+"/"):
+			n.Open = true
+			n.Children = s.level(n.Path, open)
+		}
+	}
+	return nodes
+}

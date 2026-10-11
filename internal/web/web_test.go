@@ -1,9 +1,11 @@
 package web
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -48,7 +50,9 @@ func fixture(t *testing.T) (*Server, string, string) {
 func do(t *testing.T, s http.Handler, method, target string) *httptest.ResponseRecorder {
 	t.Helper()
 	req := httptest.NewRequest(method, "http://127.0.0.1:7810/", nil)
-	req.URL.Path = target
+	// Set the decoded path as it is, so that a test can send a path that a
+	// client would clean or escape.
+	req.URL.Path, req.URL.RawQuery, _ = strings.Cut(target, "?")
 	req.Host = "127.0.0.1:7810"
 	rec := httptest.NewRecorder()
 	s.ServeHTTP(rec, req)
@@ -267,5 +271,202 @@ func TestRejectsForeignHost(t *testing.T) {
 			b, _ := io.ReadAll(rec.Body)
 			t.Errorf("Host %s = %d, want %d: %s", host, rec.Code, want, b)
 		}
+	}
+}
+
+// TestPathListHoldsAllRepositories checks that one request returns the files
+// of each repository below each root as one flat list (D004).
+func TestPathListHoldsAllRepositories(t *testing.T) {
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rootA, rootB := filepath.Join(base, "a"), filepath.Join(base, "b")
+	files := []string{
+		filepath.Join(rootA, "one", "main.go"),
+		filepath.Join(rootA, "one", "pkg", "util.go"),
+		filepath.Join(rootA, "group", "two", "README.md"),
+		filepath.Join(rootB, "three", "lib.py"),
+	}
+	hidden := []string{
+		filepath.Join(rootA, "one", ".git", "HEAD"),
+		filepath.Join(rootA, "one", "debug.log"),
+		filepath.Join(rootA, "loose", "note.txt"), // in no repository
+	}
+	for _, d := range []string{filepath.Join(rootA, "one", ".git"), filepath.Join(rootA, "group", "two", ".git"), filepath.Join(rootB, "three", ".git")} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, p := range append(append([]string{}, files...), hidden...) {
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("x\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(rootA, "one", ".gitignore"), []byte("*.log\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	files = append(files, filepath.Join(rootA, "one", ".gitignore"))
+	ix := roots.NewIndex([]string{rootA, rootB})
+	if err := ix.Rescan(); err != nil {
+		t.Fatal(err)
+	}
+	rec := do(t, New(ix, base), "GET", pathsPath)
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/json" {
+		t.Fatalf("GET %s = %d %s", pathsPath, rec.Code, rec.Header().Get("Content-Type"))
+	}
+	var list pathList
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
+		t.Fatal(err)
+	}
+	if len(list.Roots) != 2 || list.Roots[0] != rootA || list.Roots[1] != rootB {
+		t.Errorf("roots = %v", list.Roots)
+	}
+	got := map[string]bool{}
+	for _, p := range list.Paths {
+		got[p] = true
+	}
+	for _, p := range files {
+		if !got[p] {
+			t.Errorf("path list has no %s", p)
+		}
+	}
+	for _, p := range hidden {
+		if got[p] {
+			t.Errorf("path list has %s", p)
+		}
+	}
+	if len(list.Paths) != len(files) {
+		t.Errorf("path list = %v, want %d paths", list.Paths, len(files))
+	}
+}
+
+// TestDirListingIsOneLevel checks that a directory load returns the entries
+// of that directory only, and that it returns 404 outside the roots.
+func TestDirListingIsOneLevel(t *testing.T) {
+	s, root, repo := fixture(t)
+	if err := os.MkdirAll(filepath.Join(repo, "src", "deep"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "src", "deep", "inner.go"), []byte("package deep\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rec := do(t, s, "GET", treePath+"?path="+url.QueryEscape(filepath.Join(repo, "src")))
+	body := rec.Body.String()
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET tree level = %d: %s", rec.Code, body)
+	}
+	for _, want := range []string{
+		`href="` + urlpath.FileURL(filepath.Join(repo, "src", "main.go")) + `"`,
+		`href="` + urlpath.FileURL(filepath.Join(repo, "src", "deep")) + `"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("level has no %s:\n%s", want, body)
+		}
+	}
+	if strings.Contains(body, "inner.go") || strings.Contains(body, "<ul>") || strings.Contains(body, "<html") {
+		t.Errorf("level holds more than one level:\n%s", body)
+	}
+	if strings.Index(body, "deep") > strings.Index(body, "main.go") {
+		t.Errorf("a directory is not first:\n%s", body)
+	}
+	base := filepath.Dir(root)
+	for _, p := range []string{filepath.Join(base, "outside"), filepath.Join(repo, "src", "main.go"), "relative", repo + "/../x", ""} {
+		if rec := do(t, s, "GET", treePath+"?path="+url.QueryEscape(p)); rec.Code != http.StatusNotFound {
+			t.Errorf("GET tree level %q = %d, want 404", p, rec.Code)
+		}
+	}
+	// .git is never a row.
+	if body := do(t, s, "GET", treePath+"?path="+url.QueryEscape(repo)).Body.String(); strings.Contains(body, ".git") {
+		t.Errorf("level shows .git:\n%s", body)
+	}
+}
+
+// treeOf returns the tree pane of a page.
+func treeOf(t *testing.T, body string) string {
+	t.Helper()
+	i := strings.Index(body, `<nav class="tree"`)
+	j := strings.Index(body, "</nav>")
+	if i < 0 || j < i {
+		t.Fatalf("page has no tree:\n%s", body)
+	}
+	return body[i:j]
+}
+
+// TestDirectoryURLRootsTree checks that a directory URL opens the tree with
+// that directory at the top, and that a file URL opens the tree at its
+// repository with the rows down to the file.
+func TestDirectoryURLRootsTree(t *testing.T) {
+	s, root, repo := fixture(t)
+	src := filepath.Join(repo, "src")
+	rec := do(t, s, "GET", urlpath.FileURL(src))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET %s = %d", src, rec.Code)
+	}
+	tr := treeOf(t, rec.Body.String())
+	if !strings.Contains(tr, `data-root="`+src+`"`) {
+		t.Errorf("tree top is not %s:\n%s", src, tr)
+	}
+	if !strings.Contains(tr, `href="`+urlpath.FileURL(filepath.Join(src, "main.go"))+`"`) {
+		t.Errorf("tree has no row for main.go:\n%s", tr)
+	}
+	if strings.Contains(tr, "loose") {
+		t.Errorf("tree shows a path above its top:\n%s", tr)
+	}
+	if !strings.Contains(tr, `class="up" href="`+urlpath.FileURL(repo)+`"`) {
+		t.Errorf("tree has no link to the parent:\n%s", tr)
+	}
+
+	// At a root, the tree has no link to the parent, because it is outside the roots.
+	if tr := treeOf(t, do(t, s, "GET", urlpath.FileURL(root)).Body.String()); strings.Contains(tr, `class="up"`) {
+		t.Errorf("tree at a root links to the parent:\n%s", tr)
+	}
+
+	// A file URL roots the tree at the repository and opens each directory down to the file.
+	file := filepath.Join(src, "main.go")
+	tr = treeOf(t, do(t, s, "GET", urlpath.FileURL(file)).Body.String())
+	if !strings.Contains(tr, `data-root="`+repo+`"`) {
+		t.Errorf("file tree top is not the repository:\n%s", tr)
+	}
+	if !strings.Contains(tr, `class="d open" data-path="`+src+`"`) || !strings.Contains(tr, `class="f cur" data-path="`+file+`"`) {
+		t.Errorf("file tree does not show the file:\n%s", tr)
+	}
+
+	// A file in no repository roots the tree at its root.
+	note := filepath.Join(root, "loose", "note.txt")
+	if tr := treeOf(t, do(t, s, "GET", urlpath.FileURL(note)).Body.String()); !strings.Contains(tr, `data-root="`+root+`"`) {
+		t.Errorf("loose file tree top is not the root:\n%s", tr)
+	}
+}
+
+// TestLargeFileNotice checks D020: a file larger than 1 MiB shows a notice
+// with its size and no content. A file of exactly 1 MiB shows.
+func TestLargeFileNotice(t *testing.T) {
+	s, _, repo := fixture(t)
+	line := strings.Repeat("x", 63) + "\n"
+	exact := []byte(strings.Repeat(line, MaxFileSize/len(line)))
+	big := append(append([]byte{}, exact...), 'y')
+	for name, src := range map[string][]byte{"exact.txt": exact, "big.txt": big} {
+		if err := os.WriteFile(filepath.Join(repo, name), src, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(exact) != MaxFileSize {
+		t.Fatalf("exact file is %d bytes", len(exact))
+	}
+	body := do(t, s, "GET", urlpath.FileURL(filepath.Join(repo, "exact.txt"))).Body.String()
+	if !strings.Contains(body, strings.Repeat("x", 63)) || strings.Contains(body, "too large") {
+		t.Error("a file of 1 MiB does not show its content")
+	}
+	rec := do(t, s, "GET", urlpath.FileURL(filepath.Join(repo, "big.txt")))
+	body = rec.Body.String()
+	if rec.Code != http.StatusOK || !strings.Contains(body, "too large") || !strings.Contains(body, "1048577 bytes") {
+		t.Errorf("large file page: %d\n%.500s", rec.Code, body)
+	}
+	if strings.Contains(body, strings.Repeat("x", 63)) {
+		t.Error("the large file page shows the content")
 	}
 }

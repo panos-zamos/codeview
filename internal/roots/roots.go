@@ -155,6 +155,13 @@ func (ix *Index) Repos() []Repo {
 	return append([]Repo(nil), ix.repos...)
 }
 
+// Roots returns the roots that exist, resolved, in the order of the config.
+func (ix *Index) Roots() []string {
+	ix.mu.Lock()
+	defer ix.mu.Unlock()
+	return append([]string(nil), ix.resolved...)
+}
+
 // RootFor returns the resolved root that holds path. Path must be absolute,
 // clean and resolved. When two roots hold path, the deeper root wins.
 func (ix *Index) RootFor(path string) (string, bool) {

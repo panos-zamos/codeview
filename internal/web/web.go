@@ -7,6 +7,8 @@ package web
 
 import (
 	"embed"
+	"encoding/json"
+	"fmt"
 	"html/template"
 	"io/fs"
 	"log"
@@ -47,9 +49,15 @@ func New(index *roots.Index, home string) *Server {
 }
 
 const (
-	cssPath = "/assets/codeview.css"
-	jsPath  = "/assets/view.js"
+	cssPath   = "/assets/codeview.css"
+	jsPath    = "/assets/view.js"
+	pathsPath = "/api/paths"
+	treePath  = "/api/tree"
 )
+
+// MaxFileSize is the largest file that codeview shows (D020). A larger file
+// shows a notice with its size.
+const MaxFileSize = 1 << 20
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
@@ -90,6 +98,10 @@ func (s *Server) servePage(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-cache")
 		_, _ = w.Write(s.js)
+	case pathsPath:
+		s.servePaths(w)
+	case treePath:
+		s.serveTreeLevel(w, r.URL.Query().Get("path"))
 	default:
 		notFound(w)
 	}
@@ -147,6 +159,24 @@ func (s *Server) serveFile(w http.ResponseWriter, p string) {
 		notFound(w)
 		return
 	}
+	pg := page{
+		Title:  filepath.Base(p),
+		Path:   p,
+		Crumbs: crumbs(p, root),
+		File:   true,
+		Size:   fi.Size(),
+	}
+	if top := s.treeTop(p); top != "" {
+		t := s.buildTree(top, p)
+		pg.Tree = &t
+	}
+	// D020: do not read or highlight a large file.
+	if fi.Size() > MaxFileSize {
+		pg.Large = true
+		pg.SizeText = sizeText(fi.Size())
+		s.write(w, pg)
+		return
+	}
 	// D008: read the file from disk at each request.
 	src, err := os.ReadFile(real)
 	if err != nil {
@@ -159,14 +189,21 @@ func (s *Server) serveFile(w http.ResponseWriter, p string) {
 		http.Error(w, "codeview cannot highlight this file.", http.StatusInternalServerError)
 		return
 	}
-	s.write(w, page{
-		Title:  filepath.Base(p),
-		Crumbs: crumbs(p, root),
-		Code:   out.HTML,
-		Binary: out.Binary,
-		Size:   len(src),
-		File:   true,
-	})
+	pg.Code = out.HTML
+	pg.Binary = out.Binary
+	pg.Size = int64(len(src))
+	s.write(w, pg)
+}
+
+// sizeText gives a file size in MiB or KiB, with the exact byte count.
+func sizeText(n int64) string {
+	switch {
+	case n >= 1<<20:
+		return fmt.Sprintf("%.1f MiB, %d bytes", float64(n)/(1<<20), n)
+	case n >= 1<<10:
+		return fmt.Sprintf("%.1f KiB, %d bytes", float64(n)/(1<<10), n)
+	}
+	return fmt.Sprintf("%d bytes", n)
 }
 
 type entry struct {
@@ -175,30 +212,81 @@ type entry struct {
 	Dir  bool
 }
 
-// serveDir writes a plain list of the entries of one directory. This page is
-// a stopgap for step 3 of the plan. The tree of D005 replaces it in step 4.
+// serveDir writes the shell with the tree re-rooted at the directory p
+// (spec node directory-url-roots). The tree shows one level of p.
 func (s *Server) serveDir(w http.ResponseWriter, p, real, root string) {
-	des, err := os.ReadDir(real)
+	entries, err := listDir(p, real)
 	if err != nil {
 		notFound(w)
 		return
 	}
-	var list []entry
-	for _, de := range des {
-		if de.Name() == ".git" {
-			continue
-		}
-		child := filepath.Join(p, de.Name())
-		isDir := de.IsDir()
-		if de.Type()&fs.ModeSymlink != 0 {
-			if fi, err := os.Stat(child); err == nil {
-				isDir = fi.IsDir()
-			}
-		}
-		list = append(list, entry{Name: de.Name(), URL: urlpath.FileURL(child), Dir: isDir})
+	t := s.buildTree(p, "")
+	t.Entries = entries
+	s.write(w, page{
+		Title:  filepath.Base(p) + "/",
+		Path:   p,
+		Crumbs: crumbs(p, root),
+		Dir:    true,
+		Count:  len(entries),
+		Tree:   &t,
+	})
+}
+
+// serveTreeLevel writes the rows of one directory as an HTML fragment, for
+// the tree to load when you open a directory (spec node one-level-load).
+func (s *Server) serveTreeLevel(w http.ResponseWriter, p string) {
+	if !strings.HasPrefix(p, "/") || filepath.Clean(p) != p {
+		notFound(w)
+		return
 	}
-	sort.SliceStable(list, func(i, j int) bool { return list[i].Dir && !list[j].Dir })
-	s.write(w, page{Title: filepath.Base(p) + "/", Crumbs: crumbs(p, root), Entries: list})
+	real, _, fi, ok := s.resolve(p)
+	if !ok || !fi.IsDir() {
+		notFound(w)
+		return
+	}
+	nodes, err := listDir(p, real)
+	if err != nil {
+		notFound(w)
+		return
+	}
+	h := w.Header()
+	h.Set("Content-Type", "text/html; charset=utf-8")
+	h.Set("Cache-Control", "no-cache")
+	if err := pageTmpl.ExecuteTemplate(w, "rows", nodes); err != nil {
+		log.Printf("write tree level %s: %v", p, err)
+	}
+}
+
+// pathList is the body of /api/paths: the files of all repositories as one
+// flat list (spec node one-path-list, D004).
+type pathList struct {
+	// Roots are the configured roots, resolved. The finder matches the part
+	// of each path below its root.
+	Roots []string `json:"roots"`
+	// Paths are absolute paths, with symbolic links of the roots resolved.
+	Paths []string `json:"paths"`
+}
+
+func (s *Server) servePaths(w http.ResponseWriter) {
+	list := pathList{Roots: s.index.Roots(), Paths: []string{}}
+	for _, r := range s.index.Repos() {
+		files, err := roots.Files(r.Path)
+		if err != nil {
+			log.Printf("list files of %s: %v", r.Path, err)
+		}
+		for _, f := range files {
+			list.Paths = append(list.Paths, r.Path+"/"+f)
+		}
+	}
+	if list.Roots == nil {
+		list.Roots = []string{}
+	}
+	h := w.Header()
+	h.Set("Content-Type", "application/json")
+	h.Set("Cache-Control", "no-cache")
+	if err := json.NewEncoder(w).Encode(list); err != nil {
+		log.Printf("write path list: %v", err)
+	}
 }
 
 type repoGroup struct {
@@ -248,15 +336,21 @@ func crumbs(p, root string) []crumb {
 }
 
 type page struct {
-	Title   string
-	Crumbs  []crumb
-	Code    template.HTML
-	Binary  bool
-	Size    int
-	File    bool
-	Entries []entry
-	Groups  []repoGroup
-	Home    bool
+	Title string
+	// Path is the absolute path of the file or directory, as the URL names it.
+	Path     string
+	Crumbs   []crumb
+	Tree     *tree
+	Code     template.HTML
+	Binary   bool
+	Large    bool
+	Size     int64
+	SizeText string
+	File     bool
+	Dir      bool
+	Count    int
+	Groups   []repoGroup
+	Home     bool
 }
 
 func (s *Server) write(w http.ResponseWriter, p page) {
@@ -264,7 +358,7 @@ func (s *Server) write(w http.ResponseWriter, p page) {
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	// D008: a reload must show the version on disk now.
 	h.Set("Cache-Control", "no-cache")
-	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'")
+	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; connect-src 'self'")
 	if err := pageTmpl.Execute(w, p); err != nil {
 		log.Printf("write page %s: %v", p.Title, err)
 	}
@@ -278,15 +372,25 @@ var pageTmpl = template.Must(template.New("page").Parse(`<!doctype html>
 <title>{{.Title}}</title>
 <link rel="stylesheet" href="` + cssPath + `">
 </head>
-<body>
-<header>{{if .Home}}<a href="/">codeview</a>{{else}}<a href="/">codeview</a> {{range .Crumbs}}/{{if .URL}}<a href="{{.URL}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}{{end}}{{end}}</header>
-<main>
+<body class="{{if .Tree}}shell{{else}}plain{{end}}">
+<header>{{template "header" .}}</header>
+{{- if .Tree}}
+<nav class="tree" data-root="{{.Tree.Root}}" aria-label="Files">
+<div class="tree-head">{{if .Tree.UpURL}}<a class="up" href="{{.Tree.UpURL}}" title="Scope the tree to the parent folder">..</a> {{end}}<a class="top" href="{{.Tree.URL}}">{{.Tree.Name}}</a></div>
+<ul class="rows">{{template "rows" .Tree.Entries}}</ul>
+</nav>
+{{- end}}
+<main data-path="{{.Path}}"{{if .File}} data-kind="file"{{else if .Dir}} data-kind="dir"{{end}}>
 {{- if .File}}
-{{- if .Binary}}
+{{- if .Large}}
+<p class="notice">This file is too large to show ({{.SizeText}}). codeview shows files up to 1 MiB.</p>
+{{- else if .Binary}}
 <p class="notice">This is a binary file ({{.Size}} bytes). codeview does not show its content.</p>
 {{- else}}
 {{.Code}}
 {{- end}}
+{{- else if .Dir}}
+<p class="notice">{{.Count}} entries. Open a file in the tree, or press t to find a file.</p>
 {{- else if .Home}}
 {{- range .Groups}}
 <h2><a href="{{.RootURL}}">{{.Root}}</a></h2>
@@ -296,15 +400,11 @@ var pageTmpl = template.Must(template.New("page").Parse(`<!doctype html>
 {{- else}}
 <p class="notice">No repositories found below the configured roots.</p>
 {{- end}}
-{{- else}}
-<ul class="entries">{{range .Entries}}
-<li{{if .Dir}} class="dir"{{end}}><a href="{{.URL}}">{{.Name}}{{if .Dir}}/{{end}}</a></li>{{end}}
-</ul>
 {{- end}}
 </main>
-{{- if .File}}
 <script src="` + jsPath + `"></script>
-{{- end}}
 </body>
 </html>
-`))
+{{define "header"}}<a href="/">codeview</a> {{range .Crumbs}}/{{if .URL}}<a href="{{.URL}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}{{end}}{{if .File}} <button type="button" class="copy" data-path="{{.Path}}" title="Copy the file path, with :line when a line is selected">Copy path</button>{{end}}{{end}}
+{{define "rows"}}{{range .}}<li class="{{if .Dir}}d{{else}}f{{end}}{{if .Open}} open{{end}}{{if .Current}} cur{{end}}" data-path="{{.Path}}"><a class="n" href="{{.URL}}">{{.Name}}</a>{{if .Dir}}<a class="scope" href="{{.URL}}" title="Scope the tree to this folder">&#8594;</a>{{end}}{{if .Open}}<ul>{{template "rows" .Children}}</ul>{{end}}</li>
+{{end}}{{end}}`))
