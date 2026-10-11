@@ -81,9 +81,11 @@
     return [from, to];
   }
 
-  // mark marks the selected lines and returns the first one.
+  // mark marks the selected lines and returns the first one. Only a file
+  // page has selected lines. A directory URL names no file (D027).
   function mark() {
     for (const el of main.querySelectorAll("pre.chroma .line.hl")) el.classList.remove("hl");
+    if (main.dataset.kind !== "file") return null;
     const sel = selection();
     if (!sel) return null;
     const lines = codeLines();
@@ -237,7 +239,7 @@
     const line = e.target.closest("main pre.chroma .line");
     if (line) {
       const cl = line.querySelector(".cl");
-      if (e.target === line && cl && e.clientX < cl.getBoundingClientRect().left) selectLine(line, e.shiftKey);
+      if (main.dataset.kind === "file" && e.target === line && cl && e.clientX < cl.getBoundingClientRect().left) selectLine(line, e.shiftKey);
       return;
     }
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -281,14 +283,17 @@
   }
 
   // selectLine selects a line from a click on its number. A click with Shift
-  // selects the range from the first selected line. The URL changes in place,
-  // so a line is not a history entry.
+  // selects the range from the first selected line. A second click on the one
+  // selected line clears the selection (D027). The URL changes in place, so a
+  // line is not a history entry.
   function selectLine(line, extend) {
     const n = Array.prototype.indexOf.call(codeLines(), line) + 1;
     if (n < 1) return;
     let hash = "#L" + n;
     const sel = selection();
-    if (extend && sel && sel[0] !== n) {
+    if (!extend && sel && sel[0] === n && sel[1] === n) {
+      hash = "";
+    } else if (extend && sel && sel[0] !== n) {
       hash = "#L" + Math.min(sel[0], n) + "-L" + Math.max(sel[0], n);
     }
     history.replaceState(history.state, "", location.pathname + location.search + hash);

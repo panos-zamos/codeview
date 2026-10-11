@@ -399,6 +399,59 @@ func TestCopyPathAddsLine(t *testing.T) {
 	}
 }
 
+// TestSecondClickClearsLine checks D027: a second click on the number of the
+// one selected line clears the selection and the line part of the URL. Copy
+// path then copies the path with no line.
+func TestSecondClickClearsLine(t *testing.T) {
+	s, _, repo := browserFixture(t)
+	ctx, base := tab(t, s)
+	file := filepath.Join(repo, "src", "main.go")
+	run(t, ctx, open(base+urlpath.FileURL(file)), eval(`window.__copied = [];
+		Object.defineProperty(navigator.clipboard, "writeText", {configurable: true, value: (s) => { window.__copied.push(s); return Promise.resolve(); }})`, nil))
+	click := func(n int, mods ...chromedp.MouseOption) (hash string, marked int) {
+		var xy []float64
+		run(t, ctx, eval(fmt.Sprintf(`(() => { const r = document.querySelectorAll("pre.chroma .line")[%d].getBoundingClientRect(); return [r.left + 8, r.top + r.height / 2]; })()`, n-1), &xy))
+		run(t, ctx,
+			chromedp.MouseClickXY(xy[0], xy[1], mods...),
+			eval(`location.hash`, &hash),
+			eval(`document.querySelectorAll("pre.chroma .line.hl").length`, &marked),
+		)
+		return hash, marked
+	}
+	if h, m := click(2); h != "#L2" || m != 1 {
+		t.Fatalf("first click on line 2: hash %q, %d marked", h, m)
+	}
+	if h, m := click(2); h != "" || m != 0 {
+		t.Errorf("second click on line 2: hash %q, %d marked, want no line", h, m)
+	}
+	var href, copied string
+	run(t, ctx,
+		eval(`location.href`, &href),
+		eval(`document.querySelector("button.copy").click()`, nil),
+		waitFor(`window.__copied.length > 0`),
+		eval(`window.__copied[0]`, &copied),
+	)
+	if strings.Contains(href, "#") {
+		t.Errorf("URL after the second click: %q", href)
+	}
+	if copied != file {
+		t.Errorf("copied %q, want %q", copied, file)
+	}
+
+	// In a range, a click on one of its numbers selects that line. A second
+	// click clears it.
+	click(2)
+	if h, _ := click(4, chromedp.ButtonModifiers(input.ModifierShift)); h != "#L2-L4" {
+		t.Fatalf("range: hash %q", h)
+	}
+	if h, m := click(4); h != "#L4" || m != 1 {
+		t.Errorf("click on line 4 of the range: hash %q, %d marked", h, m)
+	}
+	if h, _ := click(4); h != "" {
+		t.Errorf("second click on line 4: hash %q", h)
+	}
+}
+
 // TestBackRestoresFileAndScroll checks that back and forward return to the
 // earlier file at its earlier scroll position, with no full page load.
 func TestBackRestoresFileAndScroll(t *testing.T) {
