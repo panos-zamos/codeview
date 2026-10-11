@@ -94,8 +94,8 @@ func TestPathOutsideRootsIs404(t *testing.T) {
 	notFound := []string{
 		urlpath.FileURL("/etc/passwd"),
 		urlpath.FileURL(filepath.Join(base, "outside", "secret")),
-		urlpath.FileURL(filepath.Join(root, "loose", "note.txt")), // below a root, but in no repository
-		urlpath.FileURL(root),
+		urlpath.FileURL(filepath.Dir(root)),
+		urlpath.FileURL(root + "2"),
 		urlpath.FileURL(repo + "2"),
 		urlpath.FileURL(filepath.Join(repo, "src", "nothing.go")),
 		"/file:etc/passwd",
@@ -119,9 +119,16 @@ func TestPathOutsideRootsIs404(t *testing.T) {
 	if rec := do(t, s, "GET", loc); rec.Code != http.StatusNotFound {
 		t.Errorf("GET %s = %d, want 404", loc, rec.Code)
 	}
-	// A file in the repository is served.
-	if rec := do(t, s, "GET", urlpath.FileURL(filepath.Join(repo, "src", "main.go"))); rec.Code != http.StatusOK {
-		t.Errorf("file in repository = %d, want 200", rec.Code)
+	// D014: each path below a root is served, also outside a repository.
+	for _, p := range []string{
+		filepath.Join(repo, "src", "main.go"),
+		filepath.Join(root, "loose", "note.txt"),
+		filepath.Join(root, "loose"),
+		root,
+	} {
+		if rec := do(t, s, "GET", urlpath.FileURL(p)); rec.Code != http.StatusOK {
+			t.Errorf("GET %s = %d, want 200", p, rec.Code)
+		}
 	}
 }
 
@@ -133,6 +140,7 @@ func TestSymlinkOutOfRootIs404(t *testing.T) {
 		filepath.Join(repo, "leakdir"): filepath.Join(base, "outside"),
 		filepath.Join(repo, "loose"):   filepath.Join(root, "loose", "note.txt"),
 		filepath.Join(repo, "inside"):  filepath.Join(repo, "src", "main.go"),
+		filepath.Join(root, "up"):      base,
 	}
 	for link, target := range links {
 		if err := os.Symlink(target, link); err != nil {
@@ -143,7 +151,8 @@ func TestSymlinkOutOfRootIs404(t *testing.T) {
 		urlpath.FileURL(filepath.Join(repo, "leak")),
 		urlpath.FileURL(filepath.Join(repo, "leakdir")),
 		urlpath.FileURL(filepath.Join(repo, "leakdir", "secret")),
-		urlpath.FileURL(filepath.Join(repo, "loose")),
+		urlpath.FileURL(filepath.Join(root, "up")),
+		urlpath.FileURL(filepath.Join(root, "up", "outside", "secret")),
 	} {
 		rec := do(t, s, "GET", target)
 		if rec.Code != http.StatusNotFound {
@@ -153,9 +162,11 @@ func TestSymlinkOutOfRootIs404(t *testing.T) {
 			t.Errorf("GET %s shows the target", target)
 		}
 	}
-	// A link that stays inside a repository is served.
-	if rec := do(t, s, "GET", urlpath.FileURL(filepath.Join(repo, "inside"))); rec.Code != http.StatusOK {
-		t.Errorf("link inside the repository = %d, want 200", rec.Code)
+	// A link that stays below the root is served.
+	for _, name := range []string{"inside", "loose"} {
+		if rec := do(t, s, "GET", urlpath.FileURL(filepath.Join(repo, name))); rec.Code != http.StatusOK {
+			t.Errorf("link %s below the root = %d, want 200", name, rec.Code)
+		}
 	}
 }
 

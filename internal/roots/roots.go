@@ -86,6 +86,22 @@ func Within(path, dir string) bool {
 	return strings.HasPrefix(path, dir)
 }
 
+// Resolve returns each root that exists as a clean absolute path, with
+// symbolic links resolved. It leaves out a root that cannot be resolved.
+func Resolve(roots []string) []string {
+	var out []string
+	for _, r := range roots {
+		p, err := filepath.EvalSymlinks(r)
+		if err != nil {
+			continue
+		}
+		if p, err = filepath.Abs(p); err == nil {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 // Index keeps the list of repositories and scans the roots again when the
 // list is old, so a new repository appears with no restart.
 type Index struct {
@@ -93,10 +109,11 @@ type Index struct {
 	// MissInterval is the shortest time between two scans that a lookup miss starts.
 	MissInterval time.Duration
 
-	mu      sync.Mutex
-	repos   []Repo
-	scanned time.Time
-	lastErr error
+	mu       sync.Mutex
+	repos    []Repo
+	resolved []string
+	scanned  time.Time
+	lastErr  error
 }
 
 // NewIndex returns an index for roots. Call Rescan or Run to fill it.
@@ -107,8 +124,10 @@ func NewIndex(roots []string) *Index {
 // Rescan walks the roots now and replaces the list of repositories.
 func (ix *Index) Rescan() error {
 	repos, err := Discover(ix.roots)
+	resolved := Resolve(ix.roots)
 	ix.mu.Lock()
 	ix.repos = repos
+	ix.resolved = resolved
 	ix.scanned = time.Now()
 	ix.lastErr = err
 	ix.mu.Unlock()
@@ -134,6 +153,20 @@ func (ix *Index) Repos() []Repo {
 	ix.mu.Lock()
 	defer ix.mu.Unlock()
 	return append([]Repo(nil), ix.repos...)
+}
+
+// RootFor returns the resolved root that holds path. Path must be absolute,
+// clean and resolved. When two roots hold path, the deeper root wins.
+func (ix *Index) RootFor(path string) (string, bool) {
+	ix.mu.Lock()
+	defer ix.mu.Unlock()
+	best := ""
+	for _, r := range ix.resolved {
+		if Within(path, r) && len(r) > len(best) {
+			best = r
+		}
+	}
+	return best, best != ""
 }
 
 // RepoFor returns the repository that holds path. Path must be absolute,

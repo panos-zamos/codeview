@@ -96,7 +96,7 @@ func (s *Server) servePage(w http.ResponseWriter, r *http.Request) {
 }
 
 func notFound(w http.ResponseWriter) {
-	http.Error(w, "Not found. The path is not in a repository below the configured roots.", http.StatusNotFound)
+	http.Error(w, "Not found. The path is not below a configured root.", http.StatusNotFound)
 }
 
 // loopbackHost reports whether the Host header names a loopback address or
@@ -115,14 +115,14 @@ func loopbackHost(hostport string) bool {
 }
 
 // resolve returns the target of p with symbolic links resolved, and the
-// repository that holds it. It returns false when the target is outside every
-// repository below the roots.
+// root that holds it. It returns false when the target is outside every root.
+// D014: each path below a root is served, also outside a repository.
 func (s *Server) resolve(p string) (string, string, os.FileInfo, bool) {
 	real, err := filepath.EvalSymlinks(p)
 	if err != nil {
 		return "", "", nil, false
 	}
-	repo, ok := s.index.RepoFor(real)
+	root, ok := s.index.RootFor(real)
 	if !ok {
 		return "", "", nil, false
 	}
@@ -130,17 +130,17 @@ func (s *Server) resolve(p string) (string, string, os.FileInfo, bool) {
 	if err != nil {
 		return "", "", nil, false
 	}
-	return real, repo.Path, fi, true
+	return real, root, fi, true
 }
 
 func (s *Server) serveFile(w http.ResponseWriter, p string) {
-	real, repo, fi, ok := s.resolve(p)
+	real, root, fi, ok := s.resolve(p)
 	if !ok {
 		notFound(w)
 		return
 	}
 	if fi.IsDir() {
-		s.serveDir(w, p, real, repo)
+		s.serveDir(w, p, real, root)
 		return
 	}
 	if !fi.Mode().IsRegular() {
@@ -161,7 +161,7 @@ func (s *Server) serveFile(w http.ResponseWriter, p string) {
 	}
 	s.write(w, page{
 		Title:  filepath.Base(p),
-		Crumbs: crumbs(p, repo),
+		Crumbs: crumbs(p, root),
 		Code:   out.HTML,
 		Binary: out.Binary,
 		Size:   len(src),
@@ -177,7 +177,7 @@ type entry struct {
 
 // serveDir writes a plain list of the entries of one directory. This page is
 // a stopgap for step 3 of the plan. The tree of D005 replaces it in step 4.
-func (s *Server) serveDir(w http.ResponseWriter, p, real, repo string) {
+func (s *Server) serveDir(w http.ResponseWriter, p, real, root string) {
 	des, err := os.ReadDir(real)
 	if err != nil {
 		notFound(w)
@@ -198,19 +198,20 @@ func (s *Server) serveDir(w http.ResponseWriter, p, real, repo string) {
 		list = append(list, entry{Name: de.Name(), URL: urlpath.FileURL(child), Dir: isDir})
 	}
 	sort.SliceStable(list, func(i, j int) bool { return list[i].Dir && !list[j].Dir })
-	s.write(w, page{Title: filepath.Base(p) + "/", Crumbs: crumbs(p, repo), Entries: list})
+	s.write(w, page{Title: filepath.Base(p) + "/", Crumbs: crumbs(p, root), Entries: list})
 }
 
 type repoGroup struct {
-	Root  string
-	Repos []entry
+	Root    string
+	RootURL string
+	Repos   []entry
 }
 
 func (s *Server) serveHome(w http.ResponseWriter) {
 	var groups []repoGroup
 	for _, r := range s.index.Repos() {
 		if len(groups) == 0 || groups[len(groups)-1].Root != r.Root {
-			groups = append(groups, repoGroup{Root: r.Root})
+			groups = append(groups, repoGroup{Root: r.Root, RootURL: urlpath.FileURL(r.Root)})
 		}
 		g := &groups[len(groups)-1]
 		name := strings.TrimPrefix(strings.TrimPrefix(r.Path, r.Root), "/")
@@ -228,17 +229,17 @@ type crumb struct {
 	URL  string
 }
 
-// crumbs splits an absolute path into its parts. A part inside the
-// repository gets a link. A part above the repository gets none, because its
+// crumbs splits an absolute path into its parts. A part below the root, or
+// the root itself, gets a link. A part above the root gets none, because its
 // URL would return 404.
-func crumbs(p, repo string) []crumb {
+func crumbs(p, root string) []crumb {
 	parts := strings.Split(strings.TrimPrefix(p, "/"), "/")
 	out := make([]crumb, 0, len(parts))
 	acc := ""
 	for _, part := range parts {
 		acc += "/" + part
 		c := crumb{Name: part}
-		if roots.Within(acc, repo) {
+		if roots.Within(acc, root) {
 			c.URL = urlpath.FileURL(acc)
 		}
 		out = append(out, c)
@@ -288,7 +289,7 @@ var pageTmpl = template.Must(template.New("page").Parse(`<!doctype html>
 {{- end}}
 {{- else if .Home}}
 {{- range .Groups}}
-<h2>{{.Root}}</h2>
+<h2><a href="{{.RootURL}}">{{.Root}}</a></h2>
 <ul class="entries">{{range .Repos}}
 <li class="dir"><a href="{{.URL}}">{{.Name}}</a></li>{{end}}
 </ul>
