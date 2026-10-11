@@ -35,8 +35,9 @@ nav.tree li.d > a.n::before { content: "▸"; }
 nav.tree li.d.open > a.n::before { content: "▾"; }
 nav.tree li.d:not(.open) > ul { display: none; }
 nav.tree li.cur > a.n { background: #ddf4ff; }
-nav.tree a.scope { visibility: hidden; color: #0969da; padding: 0 4px; }
-nav.tree li:hover > a.scope { visibility: visible; }
+/* D030 item 1: the arrow that re-roots the tree shows on each directory row, in light grey, and in blue under the mouse. */
+nav.tree a.scope { color: #8c959f; padding: 0 4px; }
+nav.tree a.scope:hover { color: #0969da; }
 
 /* D004: the finder is an overlay, not a page. */
 .finder { position: fixed; inset: 0; background: rgba(31, 35, 40, 0.25); display: flex; justify-content: center; align-items: flex-start; padding-top: 10vh; }
