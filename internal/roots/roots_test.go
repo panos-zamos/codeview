@@ -3,6 +3,8 @@ package roots
 import (
 	"os"
 	"path/filepath"
+	"sort"
+	"strings"
 	"testing"
 )
 
@@ -120,5 +122,70 @@ func TestRepoForNeedsSeparatorBoundary(t *testing.T) {
 	}
 	if !Within("/a/b", "/") || Within("/ab", "/a") || !Within("/a", "/a") {
 		t.Fatal("Within is wrong")
+	}
+}
+
+// TestWalkSkipsIgnoredPaths checks the path list of one repository: no .git
+// entry, and no path that a .gitignore file or .git/info/exclude ignores.
+func TestWalkSkipsIgnoredPaths(t *testing.T) {
+	repo := resolved(t, t.TempDir())
+	mkdir(t, repo, ".git", "info")
+	write(t, filepath.Join(repo, ".git", "HEAD"), "ref: refs/heads/main\n")
+	write(t, filepath.Join(repo, ".git", "info", "exclude"), "local.txt\n")
+	files := map[string]bool{
+		".gitignore":          true,
+		"main.go":             true,
+		"app.log":             false, // *.log
+		"keep.log":            true,  // !keep.log
+		"local.txt":           false, // .git/info/exclude
+		"bin/tool":            false, // /bin/ is anchored to the root
+		"cmd/bin/tool.go":     true,  // so cmd/bin stays
+		"src/build/out.o":     false, // build/ matches at any depth
+		"src/build.go":        true,  // build/ matches a directory only
+		"docs/draft.md":       false, // ** matches zero directories
+		"docs/a/b/draft.md":   false, // and more than one
+		"docs/a/final.md":     true,
+		"secret1.txt":         false,
+		"secret10.txt":        true,
+		"web/.gitignore":      true,
+		"web/node_modules/x":  false, // web/.gitignore
+		"web/dist/app.js":     false, // web/.gitignore, anchored to web
+		"web/src/dist/app.js": true,
+		"web/debug.log":       true, // web/.gitignore re-includes it
+		"vendor/lib/.git":     false,
+		"vendor/lib/lib.go":   true, // a nested repository shows as part of this one
+	}
+	for p := range files {
+		full := filepath.Join(repo, filepath.FromSlash(p))
+		mkdir(t, filepath.Dir(full))
+		write(t, full, "x\n")
+	}
+	write(t, filepath.Join(repo, ".gitignore"), "# build output\n*.log\n!keep.log\n/bin/\nbuild/\ndocs/**/draft.md\nsecret?.txt\n")
+	write(t, filepath.Join(repo, "web", ".gitignore"), "node_modules/\n/dist/\n!*.log\n")
+	if err := os.Symlink(filepath.Join(repo, "src"), filepath.Join(repo, "srclink")); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := Files(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, p := range got {
+		seen[p] = true
+		if want, ok := files[p]; ok && !want {
+			t.Errorf("ignored path %s is in the list", p)
+		}
+		if strings.HasPrefix(p, ".git/") || strings.Contains(p, "/.git/") || strings.HasPrefix(p, "srclink") {
+			t.Errorf("path %s is in the list", p)
+		}
+	}
+	for p, want := range files {
+		if want && !seen[p] {
+			t.Errorf("path %s is missing from the list", p)
+		}
+	}
+	if !sort.StringsAreSorted(got) {
+		t.Errorf("list is not sorted: %v", got)
 	}
 }
