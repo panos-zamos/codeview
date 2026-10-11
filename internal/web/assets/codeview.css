@@ -29,9 +29,10 @@ nav.tree ul { list-style: none; margin: 0; padding: 0; }
 nav.tree ul ul { padding-left: 2ch; }
 nav.tree li > a.n { display: inline-block; padding: 0 8px; }
 nav.tree li > a.n:hover { text-decoration: underline; }
-nav.tree li.d > a.n::before { content: "+ "; color: #8c959f; }
-nav.tree li.d.open > a.n::before { content: "- "; }
-nav.tree li.f > a.n::before { content: "  "; white-space: pre; }
+/* D030: a closed directory shows ▸ and an open one shows ▾. The mark box has a fixed width, so a name lines up with the names of files also when the font has no glyph for the mark. */
+nav.tree li > a.n::before { content: ""; display: inline-block; width: 2ch; color: #8c959f; }
+nav.tree li.d > a.n::before { content: "▸"; }
+nav.tree li.d.open > a.n::before { content: "▾"; }
 nav.tree li.d:not(.open) > ul { display: none; }
 nav.tree li.cur > a.n { background: #ddf4ff; }
 nav.tree a.scope { visibility: hidden; color: #0969da; padding: 0 4px; }
