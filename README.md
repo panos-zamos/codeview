@@ -2,7 +2,7 @@
 
 codeview is a local web viewer for the source code in your own git repositories. It shows the files on disk, uncommitted edits included. It has no editor, so a read cannot change a file.
 
-codeview is in early development. The server, the repository discovery, the file view, the path finder and the file tree work. The systemd unit does not exist yet.
+codeview is in early development. The server, the repository discovery, the file view, the path finder, the file tree and the systemd user unit work.
 
 ## Scope of the first version
 
@@ -34,6 +34,46 @@ go run ./cmd/codeview
 ```
 
 Then open `http://127.0.0.1:7810/`.
+
+## Install as a user service
+
+A systemd user unit starts codeview when you log in, and starts it again after a crash. The unit file is `internal/install/codeview.service`. It starts `~/.local/bin/codeview` and reads the config file at its default path.
+
+1. Make the config file. Name only directories that hold personal repositories. Each file below a root shows in codeview, also outside a repository.
+
+   ```
+   mkdir -p ~/.config/codeview
+   printf '%s\n' '{"roots": ["~/code/incubator", "~/code/hobby"], "listen": "127.0.0.1:7810"}' > ~/.config/codeview/config.json
+   ```
+
+2. Build the binary.
+
+   ```
+   cd ~/code/incubator/codeview
+   go build -o ~/.local/bin/codeview ./cmd/codeview
+   ```
+
+3. Install the unit, then enable and start it.
+
+   ```
+   mkdir -p ~/.config/systemd/user
+   cp internal/install/codeview.service ~/.config/systemd/user/codeview.service
+   systemctl --user daemon-reload
+   systemctl --user enable --now codeview.service
+   ```
+
+4. Check that it runs. Then open `http://127.0.0.1:7810/` and bookmark it.
+
+   ```
+   systemctl --user status codeview.service
+   journalctl --user -u codeview.service -n 50
+   ```
+
+To update codeview, run the `go build` command of step 2 again, then `systemctl --user restart codeview.service`.
+
+If the config file is not valid or the port is in use, the start fails. systemd tries again every 5 seconds and stops after 5 failed starts in 60 seconds. Correct the cause, then run `systemctl --user reset-failed codeview.service` and `systemctl --user restart codeview.service`.
+
+To remove the service, run `systemctl --user disable --now codeview.service` and delete `~/.config/systemd/user/codeview.service`.
 
 ## URLs
 
