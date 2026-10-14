@@ -316,13 +316,15 @@ func (s *Server) serveTreeLevel(w http.ResponseWriter, p string) {
 	}
 }
 
-// pathList is the body of /api/paths: the files of all repositories as one
-// flat list (spec node one-path-list, D004).
+// pathList is the body of /api/paths: the files and the directories of all
+// repositories as one flat list (spec node one-path-list, D004, D037).
 type pathList struct {
 	// Repos are the repository paths. The finder matches the part of each
 	// path from the name of its repository on (D022).
 	Repos []string `json:"repos"`
-	// Paths are absolute paths, with symbolic links of the roots resolved.
+	// Paths are absolute paths, with symbolic links of the roots resolved,
+	// sorted. A directory path ends with a slash, and each repository is in
+	// the list as a directory. So a directory sorts above the files in it.
 	Paths []string `json:"paths"`
 }
 
@@ -330,13 +332,20 @@ func (s *Server) servePaths(w http.ResponseWriter) {
 	list := pathList{Repos: []string{}, Paths: []string{}}
 	for _, r := range s.index.Repos() {
 		list.Repos = append(list.Repos, r.Path)
-		files, err := roots.Files(r.Path)
+		files, dirs, err := roots.Entries(r.Path)
 		if err != nil {
 			log.Printf("list files of %s: %v", r.Path, err)
 		}
-		for _, f := range files {
-			list.Paths = append(list.Paths, r.Path+"/"+f)
+		paths := make([]string, 0, 1+len(dirs)+len(files))
+		paths = append(paths, r.Path+"/")
+		for _, d := range dirs {
+			paths = append(paths, r.Path+"/"+d+"/")
 		}
+		for _, f := range files {
+			paths = append(paths, r.Path+"/"+f)
+		}
+		sort.Strings(paths)
+		list.Paths = append(list.Paths, paths...)
 	}
 	h := w.Header()
 	h.Set("Content-Type", "application/json")

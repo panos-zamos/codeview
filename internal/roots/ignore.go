@@ -174,17 +174,25 @@ func ignored(sets []*ruleSet, rel string, isDir bool) bool {
 // .gitignore file or .git/info/exclude ignores. It does not follow a symbolic
 // link to a directory. It runs no git command.
 func Files(repo string) ([]string, error) {
+	files, _, err := Entries(repo)
+	return files, err
+}
+
+// Entries returns the files and the directories of the repository repo, with
+// the same rules as Files. Both lists are relative to repo and sorted. The
+// directory list does not hold repo itself.
+func Entries(repo string) (files, dirs []string, err error) {
 	var sets []*ruleSet
 	if rs := readRules(filepath.Join(repo, ".git", "info", "exclude"), ""); rs != nil {
 		sets = append(sets, rs)
 	}
-	var out []string
-	err := walkFiles(repo, "", sets, &out)
-	sort.Strings(out)
-	return out, err
+	err = walkFiles(repo, "", sets, &files, &dirs)
+	sort.Strings(files)
+	sort.Strings(dirs)
+	return files, dirs, err
 }
 
-func walkFiles(repo, rel string, sets []*ruleSet, out *[]string) error {
+func walkFiles(repo, rel string, sets []*ruleSet, out, dirs *[]string) error {
 	dir := filepath.Join(repo, filepath.FromSlash(rel))
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -211,7 +219,8 @@ func walkFiles(repo, rel string, sets []*ruleSet, out *[]string) error {
 			continue
 		}
 		if isDir {
-			_ = walkFiles(repo, child, sets, out)
+			*dirs = append(*dirs, child)
+			_ = walkFiles(repo, child, sets, out, dirs)
 			continue
 		}
 		if e.Type()&os.ModeSymlink != 0 {

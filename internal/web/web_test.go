@@ -275,7 +275,8 @@ func TestRejectsForeignHost(t *testing.T) {
 }
 
 // TestPathListHoldsAllRepositories checks that one request returns the files
-// of each repository below each root as one flat list (D004).
+// and the directories of each repository below each root as one flat list
+// (D004, D037). A directory ends with a slash and sorts above its files.
 func TestPathListHoldsAllRepositories(t *testing.T) {
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -292,6 +293,7 @@ func TestPathListHoldsAllRepositories(t *testing.T) {
 		filepath.Join(rootA, "one", ".git", "HEAD"),
 		filepath.Join(rootA, "one", "debug.log"),
 		filepath.Join(rootA, "loose", "note.txt"), // in no repository
+		filepath.Join(rootA, "one", "build", "out.bin"),
 	}
 	for _, d := range []string{filepath.Join(rootA, "one", ".git"), filepath.Join(rootA, "group", "two", ".git"), filepath.Join(rootB, "three", ".git")} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
@@ -306,10 +308,23 @@ func TestPathListHoldsAllRepositories(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(rootA, "one", ".gitignore"), []byte("*.log\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(rootA, "one", ".gitignore"), []byte("*.log\nbuild/\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	files = append(files, filepath.Join(rootA, "one", ".gitignore"))
+	dirs := []string{
+		filepath.Join(rootA, "one") + "/",
+		filepath.Join(rootA, "one", "pkg") + "/",
+		filepath.Join(rootA, "group", "two") + "/",
+		filepath.Join(rootB, "three") + "/",
+	}
+	hidden = append(hidden,
+		filepath.Join(rootA, "one", ".git")+"/",
+		filepath.Join(rootA, "one", "build")+"/", // ignored
+		filepath.Join(rootA, "group")+"/",        // in no repository
+		filepath.Join(rootA, "loose")+"/",        // in no repository
+		rootA+"/",
+	)
 	ix := roots.NewIndex([]string{rootA, rootB})
 	if err := ix.Rescan(); err != nil {
 		t.Fatal(err)
@@ -330,7 +345,7 @@ func TestPathListHoldsAllRepositories(t *testing.T) {
 	for _, p := range list.Paths {
 		got[p] = true
 	}
-	for _, p := range files {
+	for _, p := range append(append([]string{}, files...), dirs...) {
 		if !got[p] {
 			t.Errorf("path list has no %s", p)
 		}
@@ -340,8 +355,15 @@ func TestPathListHoldsAllRepositories(t *testing.T) {
 			t.Errorf("path list has %s", p)
 		}
 	}
-	if len(list.Paths) != len(files) {
-		t.Errorf("path list = %v, want %d paths", list.Paths, len(files))
+	if len(list.Paths) != len(files)+len(dirs) {
+		t.Errorf("path list = %v, want %d paths", list.Paths, len(files)+len(dirs))
+	}
+	pos := map[string]int{}
+	for i, p := range list.Paths {
+		pos[p] = i
+	}
+	if pos[dirs[1]] > pos[filepath.Join(rootA, "one", "pkg", "util.go")] {
+		t.Errorf("directory %s sorts below its file: %v", dirs[1], list.Paths)
 	}
 }
 

@@ -95,7 +95,7 @@ A path outside the configured roots returns 404.
 
 ## Use
 
-1. Press `t` to find a file by a part of its path. Type the letters in order, for example `cvweb` for `codeview/internal/web/web.go`. Up and Down select a row, Enter opens it, and Escape closes the finder. The finder lists the files in the repositories, without the paths that `.gitignore` files ignore.
+1. Press `t` to find a file by a part of its path. Type the letters in order, for example `cvweb` for `codeview/internal/web/web.go`. Up and Down select a row, Enter opens it, and Escape closes the finder. The finder lists the files and the directories in the repositories, without the paths that `.gitignore` files ignore. A directory row ends with `/`, and Enter opens the directory page.
 2. Click a directory name in the tree to open it. Click the grey arrow `→` after a directory name to put that directory at the top of the tree. Click `..` to move the top up one level.
 3. Click a line number to select the line. Click a second line number with Shift to select a range. Click the number of the one selected line again to clear the selection.
 4. Click "Copy path" to copy the file path. When a line is selected, the path ends in `:line`.

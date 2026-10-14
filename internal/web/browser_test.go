@@ -311,6 +311,43 @@ func TestFinderOverlayOpensAndCloses(t *testing.T) {
 	}
 }
 
+// TestFinderFindsDirectory checks that a directory is a row of the finder
+// (F004, D037). The directory many holds 120 files, more than the limit of
+// 50 rows, so the directory must rank above its own files. Enter opens the
+// directory page in place, with a URL that has no last slash.
+func TestFinderFindsDirectory(t *testing.T) {
+	s, _, repo := browserFixture(t)
+	ctx, base := tab(t, s)
+	run(t, ctx,
+		open(base+urlpath.FileURL(filepath.Join(repo, "src", "main.go"))),
+		pressT(),
+		waitFor(`document.querySelector(".finder-foot") && /directories/.test(document.querySelector(".finder-foot").textContent)`),
+	)
+	many := filepath.Join(repo, "many")
+	texts, hrefs := finderRows(t, ctx, "many")
+	if len(texts) == 0 || texts[0] != "app/many/" || hrefs[0] != urlpath.FileURL(many) {
+		t.Fatalf("first row for many = %q %q, want app/many/ with href %s", texts, hrefs, urlpath.FileURL(many))
+	}
+	if texts, _ := finderRows(t, ctx, "app"); len(texts) == 0 || texts[0] != "app/" {
+		t.Errorf("first row for app = %q, want the repository app/", texts)
+	}
+
+	var state struct {
+		Hidden bool   `json:"hidden"`
+		Href   string `json:"href"`
+		Mark   int    `json:"mark"`
+	}
+	finderRows(t, ctx, "many")
+	run(t, ctx,
+		chromedp.KeyEvent(kb.Enter),
+		waitFor(`document.querySelector("main").dataset.path === `+jsString(many)),
+		eval(`({hidden: document.querySelector(".finder").hidden, href: location.href, mark: window.__mark || 0})`, &state),
+	)
+	if !state.Hidden || state.Href != base+urlpath.FileURL(many) || state.Mark != 1 {
+		t.Errorf("after Enter on app/many/: %+v", state)
+	}
+}
+
 // TestTreeKeepsScrollOnFileOpen checks that a file opens in place: the page
 // does not load again, and the tree keeps its scroll position.
 func TestTreeKeepsScrollOnFileOpen(t *testing.T) {

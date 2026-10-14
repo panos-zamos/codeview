@@ -369,6 +369,7 @@
     let list = null;
     let foot = null;
     let items = [];
+    let dirCount = 0;
     let rows = [];
     let selected = 0;
     let back = null;
@@ -430,11 +431,16 @@
         // The finder matches the path from the repository name on, for
         // example codeview/internal/web/web.go (D022).
         const repos = data.repos.slice().sort((a, b) => b.length - a.length);
-        items = data.paths.map((abs) => {
-          const repo = repos.find((r) => abs.startsWith(r + "/"));
+        // A directory path ends with a slash (D037). The row keeps the
+        // slash, and the link has none, as D016 wants.
+        items = data.paths.map((p) => {
+          const dir = p.endsWith("/");
+          const abs = dir ? p.slice(0, -1) : p;
+          const repo = repos.find((r) => p.startsWith(r + "/"));
           const from = repo ? repo.lastIndexOf("/") + 1 : 0;
-          return { abs: abs, rel: abs.slice(from) };
+          return { abs: abs, rel: p.slice(from), dir: dir };
         });
+        dirCount = items.filter((it) => it.dir).length;
       } catch (err) {
         foot.textContent = "The path list did not load: " + err.message;
         return;
@@ -470,9 +476,10 @@
       });
       list.replaceChildren(frag);
       paintSelection();
+      const all = (items.length - dirCount) + " files and " + dirCount + " directories";
       foot.textContent = q
-        ? rows.length + (rows.length === LIMIT ? " best" : "") + " of " + items.length + " files"
-        : items.length + " files. Up and Down select, Enter opens, Escape closes.";
+        ? rows.length + (rows.length === LIMIT ? " best" : "") + " of " + all
+        : all + ". Up and Down select, Enter opens, Escape closes.";
     }
 
     function paintSelection() {
