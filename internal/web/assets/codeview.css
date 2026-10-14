@@ -58,3 +58,13 @@ pre.chroma .line.hl { background: #fff8c5; }
 /* D010: a block of 500 lines paints only when it is near the view. */
 pre.chroma .chunk { display: block; content-visibility: auto; }
 pre.chroma .chunk-lines { display: block; }
+
+/* D038: two versions of a long Markdown line, for the owner's sign-off. With no -look flag, a long line shows as before. */
+header .look { margin-right: 12px; padding: 0 6px; border-radius: 4px; background: #fff8c5; color: #1f2328; }
+/* Version A: a long line wraps at the edge of the column. The wrapped part starts below the text, not below the line number. */
+body.look-a .md pre.chroma .line { white-space: pre-wrap; overflow-wrap: anywhere; padding-left: 9ch; text-indent: -9ch; }
+body.look-a .md pre.chroma .line::before { text-indent: 0; }
+/* Version B: a long line stays on one row, and the code pane scrolls to the side. The scroll bar is at the bottom of the pane, not at the end of the file. */
+body.look-b .md pre.chroma { overflow-x: visible; width: max-content; min-width: 100%; }
+/* In the two versions, a Markdown chunk paints all its lines. Then paint containment does not cut a long line, and a wrapped line does not change the height of a chunk after a scroll restore (D010). */
+body.look-a .md pre.chroma .chunk, body.look-b .md pre.chroma .chunk { content-visibility: visible; }

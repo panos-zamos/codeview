@@ -36,6 +36,7 @@ func run() error {
 		defPath = ""
 	}
 	path := flag.String("config", defPath, "path of the config file")
+	look := flag.String("look", "", "version of the look for long Markdown lines, a or b, for the owner's sign-off (D038)")
 	flag.Parse()
 	if *path == "" {
 		return errors.New("the config path is not known: give it with -config")
@@ -59,8 +60,12 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	handler := web.New(index, home)
+	if err := handler.SetLook(*look); err != nil {
+		return err
+	}
 	srv := &http.Server{
-		Handler:           web.New(index, home),
+		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       2 * time.Minute,
 	}
