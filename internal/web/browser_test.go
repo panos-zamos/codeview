@@ -625,3 +625,140 @@ func TestBackRestoresWrappedLines(t *testing.T) {
 		t.Errorf("back shows line %d at the top, want %d", after, before)
 	}
 }
+
+// mdFixture writes a Markdown file with a heading far down and returns its
+// path.
+func mdFixture(t *testing.T, repo string) string {
+	t.Helper()
+	var b strings.Builder
+	b.WriteString("# Guide\n\nRead [main](main.go) or the [last part](#last-part).\n\n")
+	for i := 1; i <= 200; i++ {
+		fmt.Fprintf(&b, "Paragraph %d of the guide.\n\n", i)
+	}
+	b.WriteString("## Last part\n\n")
+	for i := 1; i <= 100; i++ {
+		fmt.Fprintf(&b, "Last paragraph %d.\n\n", i)
+	}
+	return writeFile(t, repo, "src/guide.md", b.String())
+}
+
+// shown gives a JavaScript expression that is true when the element of the
+// selector takes space in the page.
+func shown(sel string) string {
+	return `(() => { const el = document.querySelector(` + jsString(sel) + `); return !!el && el.getClientRects().length > 0; })()`
+}
+
+// TestMarkdownRawSwitch checks D043: a Markdown file opens rendered, the Raw
+// switch shows the source with line numbers, and back returns to the same
+// view at the same scroll position.
+func TestMarkdownRawSwitch(t *testing.T) {
+	s, _, repo := browserFixture(t)
+	ctx, base := tab(t, s)
+	doc := mdFixture(t, repo)
+	short := filepath.Join(repo, "src", "main.go")
+	var preview, raw bool
+	var pressed string
+	run(t, ctx,
+		open(base+urlpath.FileURL(doc)),
+		eval(shown(".md-preview h1"), &preview),
+		eval(shown(".md-raw pre.chroma"), &raw),
+	)
+	if !preview || raw {
+		t.Fatalf("at open: rendered form shows %v, source shows %v", preview, raw)
+	}
+	run(t, ctx,
+		eval(`document.querySelector("button.md-switch").click()`, nil),
+		eval(shown(".md-preview h1"), &preview),
+		eval(shown(".md-raw pre.chroma"), &raw),
+		eval(`document.querySelector("button.md-switch").getAttribute("aria-pressed")`, &pressed),
+	)
+	if preview || !raw || pressed != "true" {
+		t.Fatalf("after Raw: rendered form shows %v, source shows %v, pressed %q", preview, raw, pressed)
+	}
+
+	const offset = 1500
+	var top float64
+	var mark int
+	run(t, ctx,
+		eval(fmt.Sprintf(`document.querySelector("main").scrollTop = %d`, offset), nil),
+		eval(rowLink(short)+`.click()`, nil),
+		waitFor(`document.querySelector("main").dataset.path === `+jsString(short)),
+		eval(`history.back()`, nil),
+		waitFor(`document.querySelector("main").dataset.path === `+jsString(doc)),
+		waitFor(fmt.Sprintf(`Math.abs(document.querySelector("main").scrollTop - %d) <= 1`, offset)),
+		eval(shown(".md-raw pre.chroma"), &raw),
+		eval(`document.querySelector("main").scrollTop`, &top),
+		eval(`window.__mark || 0`, &mark),
+	)
+	if !raw || mark != 1 {
+		t.Errorf("after back: source shows %v, mark %d, want the source with no page load", raw, mark)
+	}
+
+	// A new history entry opens the rendered form again.
+	run(t, ctx,
+		eval(rowLink(short)+`.click()`, nil),
+		waitFor(`document.querySelector("main").dataset.path === `+jsString(short)),
+		eval(rowLink(doc)+`.click()`, nil),
+		waitFor(`document.querySelector("main").dataset.path === `+jsString(doc)),
+		eval(shown(".md-preview h1"), &preview),
+	)
+	if !preview {
+		t.Error("a new visit does not open the rendered form")
+	}
+}
+
+// TestMarkdownLineOpensRaw checks D043 with the line links of D007: a line in
+// the URL of a Markdown file shows the source at that line. A switch to the
+// rendered form removes the line from the URL. A link to a heading scrolls
+// to it.
+func TestMarkdownLineOpensRaw(t *testing.T) {
+	s, _, repo := browserFixture(t)
+	ctx, base := tab(t, s)
+	doc := mdFixture(t, repo)
+	var raw, preview bool
+	var marked int
+	var hash string
+	run(t, ctx,
+		open(base+urlpath.LineURL(doc, 300)),
+		waitFor(`document.querySelectorAll("pre.chroma .line.hl").length === 1`),
+		eval(shown(".md-raw pre.chroma"), &raw),
+		eval(`Array.from(document.querySelectorAll("pre.chroma .line")).indexOf(document.querySelector("pre.chroma .line.hl")) + 1`, &marked),
+	)
+	if !raw || marked != 300 {
+		t.Fatalf("#L300: source shows %v, marked line %d", raw, marked)
+	}
+	run(t, ctx,
+		eval(`document.querySelector("button.md-switch").click()`, nil),
+		eval(shown(".md-preview h1"), &preview),
+		eval(`location.hash`, &hash),
+	)
+	if !preview || hash != "" {
+		t.Errorf("after the switch: rendered form shows %v, hash %q", preview, hash)
+	}
+
+	var gap float64
+	run(t, ctx,
+		eval(`document.querySelector("main").scrollTop = 0`, nil),
+		eval(`document.querySelector('.md-preview a[href="#last-part"]').click()`, nil),
+		waitFor(`location.hash === "#last-part"`),
+		waitFor(`new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))`),
+		eval(`Math.abs(document.getElementById("last-part").getBoundingClientRect().top - document.querySelector("main").getBoundingClientRect().top)`, &gap),
+	)
+	if gap > 30 {
+		t.Errorf("the heading is %vpx from the top of the pane after a click on its link", gap)
+	}
+
+	// A link from another file to the heading opens the file in place at
+	// the heading.
+	index := writeFile(t, repo, "src/index.md", "# Index\n\nGo to [the last part](guide.md#last-part).\n")
+	run(t, ctx,
+		open(base+urlpath.FileURL(index)),
+		eval(`document.querySelector('.md-preview a[href$="#last-part"]').click()`, nil),
+		waitFor(`document.querySelector("main").dataset.path === `+jsString(doc)),
+		waitFor(`new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))`),
+		eval(`Math.abs(document.getElementById("last-part").getBoundingClientRect().top - document.querySelector("main").getBoundingClientRect().top)`, &gap),
+	)
+	if gap > 30 {
+		t.Errorf("the heading is %vpx from the top of the pane after a link from another file", gap)
+	}
+}

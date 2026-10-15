@@ -2,7 +2,8 @@
 // adds what a static page cannot do: it opens a file with history.pushState
 // so the tree stays (D005), it keeps the scroll position on each history
 // entry (D010), and it adds the path finder (D004), the tree loads, the line
-// marks (D017) and Copy path (D007).
+// marks (D017), Copy path (D007) and the Raw switch of a Markdown file
+// (D043).
 //
 // It never writes text into the page as HTML, except the rows that the
 // server renders for the tree.
@@ -60,6 +61,60 @@
     return lines[sel[0] - 1] || null;
   }
 
+  // ---- Markdown view (D043) ----------------------------------------------
+
+  // A Markdown file shows its rendered form first. The Raw switch shows the
+  // highlighted source with line numbers. The view of a history entry is in
+  // history.state, so back and forward show the same view. A line in the URL
+  // needs the line numbers, so it shows the source.
+  function mdBox() {
+    return main.querySelector(".md");
+  }
+
+  function wantedView() {
+    if (main.dataset.kind === "file" && selection()) return "raw";
+    return history.state && history.state.view === "raw" ? "raw" : "preview";
+  }
+
+  function setView(view) {
+    const box = mdBox();
+    if (!box) return;
+    box.dataset.view = view;
+    for (const b of document.querySelectorAll("button.md-switch")) {
+      b.setAttribute("aria-pressed", view === "raw" ? "true" : "false");
+    }
+  }
+
+  // flip changes the view. It keeps the same part of the file in view, as a
+  // fraction of the height. A line selection goes from the URL when the
+  // rendered form shows, because that form has no line numbers.
+  function flip() {
+    const box = mdBox();
+    if (!box) return;
+    const view = box.dataset.view === "raw" ? "preview" : "raw";
+    const range = main.scrollHeight - main.clientHeight;
+    const ratio = range > 0 ? main.scrollTop / range : 0;
+    const hash = view === "preview" && selection() ? "" : location.hash;
+    history.replaceState(Object.assign({}, history.state, { view: view }), "", location.pathname + location.search + hash);
+    setView(view);
+    mark();
+    main.scrollTop = Math.round(ratio * (main.scrollHeight - main.clientHeight));
+    stamp();
+  }
+
+  // anchor returns the element that a fragment such as #usage names, for a
+  // link to a heading of a Markdown file. A line fragment is not an anchor.
+  function anchor() {
+    if (location.hash.length < 2 || selection()) return null;
+    let id = location.hash.slice(1);
+    try {
+      id = decodeURIComponent(id);
+    } catch (err) {
+      return null;
+    }
+    return main.querySelector('[id="' + CSS.escape(id) + '"]');
+  }
+
   // ---- History and scroll (D010) -----------------------------------------
 
   history.scrollRestoration = "manual";
@@ -88,7 +143,9 @@
   // show puts the view at the saved offset of the history entry. If the entry
   // has none, it shows the selected line, or the top.
   function show() {
+    setView(wantedView());
     const first = mark();
+    const target = first ? null : anchor();
     const saved = history.state && history.state.scroll;
     if (typeof saved === "number") {
       main.scrollTop = saved;
@@ -102,6 +159,8 @@
       requestAnimationFrame(again);
     } else if (first) {
       first.scrollIntoView({ block: "center" });
+    } else if (target) {
+      target.scrollIntoView({ block: "start" });
     } else {
       main.scrollTop = 0;
     }
@@ -213,6 +272,10 @@
     const copy = e.target.closest("button.copy");
     if (copy) {
       copyPath(copy);
+      return;
+    }
+    if (e.target.closest("button.md-switch")) {
+      flip();
       return;
     }
 

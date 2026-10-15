@@ -509,11 +509,11 @@ func TestDirectoryShowsReadme(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET %s = %d, want 200 with no redirect", src, rec.Code)
 	}
-	if !strings.Contains(body, `<p class="readme-head"><a href="`+urlpath.FileURL(readme)+`">readme.md</a></p>`) {
+	if !strings.Contains(body, `<p class="readme-head"><a href="`+urlpath.FileURL(readme)+`">readme.md</a>`) {
 		t.Errorf("directory page has no link to its README:\n%s", body)
 	}
-	if !strings.Contains(body, "Shown title") || !strings.Contains(body, `class="chroma"`) {
-		t.Errorf("directory page does not show the highlighted README:\n%s", body)
+	if !strings.Contains(body, `<h1 id="shown-title">Shown title</h1>`) || !strings.Contains(body, `class="chroma"`) || !strings.Contains(body, `class="md-switch"`) {
+		t.Errorf("directory page does not show the README as in the file view of a Markdown file:\n%s", body)
 	}
 	if tr := treeOf(t, body); !strings.Contains(tr, `class="f cur" data-path="`+readme+`"`) {
 		t.Errorf("the README row is not marked:\n%s", tr)
@@ -603,5 +603,48 @@ func TestShortSize(t *testing.T) {
 		if got := shortSize(n); got != want {
 			t.Errorf("shortSize(%d) = %q, want %q", n, got, want)
 		}
+	}
+}
+
+// TestMarkdownOpensRendered checks D043: the page of a Markdown file holds
+// the rendered form first, the highlighted source for the Raw switch, and
+// the switch. A relative link of a README on a directory page points below
+// that directory, also though the directory URL has no last slash.
+func TestMarkdownOpensRendered(t *testing.T) {
+	s, _, repo := fixture(t)
+	src := filepath.Join(repo, "src")
+	doc := filepath.Join(src, "guide.md")
+	if err := os.WriteFile(doc, []byte("# Guide\n\nRead [main](main.go).\n\n<b>bold</b>\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	body := do(t, s, "GET", urlpath.FileURL(doc)).Body.String()
+	for _, want := range []string{
+		`<div class="md" data-view="preview">`,
+		`<h1 id="guide">Guide</h1>`,
+		`href="` + urlpath.FileURL(filepath.Join(src, "main.go")) + `"`,
+		`<div class="md-raw"><pre class="chroma">`,
+		`<button type="button" class="md-switch" aria-pressed="false"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("Markdown page has no %s:\n%s", want, body)
+		}
+	}
+	if strings.Contains(body, "<b>bold</b>") || strings.Contains(body, "<input") || strings.Count(body, "<script") != 1 {
+		t.Errorf("Markdown page holds HTML from the file or an input:\n%s", body)
+	}
+	if body := do(t, s, "GET", urlpath.FileURL(filepath.Join(src, "main.go"))).Body.String(); strings.Contains(body, "md-switch") || strings.Contains(body, `class="md"`) {
+		t.Errorf("a Go file has a Markdown view:\n%s", body)
+	}
+
+	// The README of a directory page.
+	if err := os.Rename(doc, filepath.Join(src, "README.md")); err != nil {
+		t.Fatal(err)
+	}
+	body = do(t, s, "GET", urlpath.FileURL(src)).Body.String()
+	if !strings.Contains(body, `<h1 id="guide">Guide</h1>`) || !strings.Contains(body, `href="`+urlpath.FileURL(filepath.Join(src, "main.go"))+`"`) {
+		t.Errorf("directory README is not rendered, or its link is not below the directory:\n%s", body)
+	}
+	if !strings.Contains(body, `class="md-switch"`) || !strings.Contains(body, `<div class="md-raw"><pre class="chroma">`) {
+		t.Errorf("directory README has no Raw switch:\n%s", body)
 	}
 }

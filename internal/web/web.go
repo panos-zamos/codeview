@@ -185,9 +185,11 @@ func (s *Server) serveFile(w http.ResponseWriter, p string) {
 }
 
 // content is the part of a page that shows one file: the highlighted code,
-// or a notice for a binary or a large file.
+// or a notice for a binary or a large file. A Markdown file also has its
+// rendered form in Preview, and the page shows it first (D043).
 type content struct {
 	Code     template.HTML
+	Preview  template.HTML
 	Binary   bool
 	Large    bool
 	Size     int64
@@ -217,6 +219,11 @@ func readContent(p, real string, fi os.FileInfo) (content, error) {
 	}
 	c.Code = out.HTML
 	c.Binary = out.Binary
+	if !out.Binary && render.IsMarkdown(p) {
+		if c.Preview, err = render.Markdown(p, src, urlpath.FileURL); err != nil {
+			return c, fmt.Errorf("%w: %v", errRender, err)
+		}
+	}
 	c.Size = int64(len(src))
 	return c, nil
 }
@@ -450,7 +457,7 @@ var pageTmpl = template.Must(template.New("page").Parse(`<!doctype html>
 <div class="col">
 <p class="notice">{{.Count}} entries. Open a file in the tree, or press t to find a file.</p>
 {{- with .Readme}}
-<p class="readme-head"><a href="{{.URL}}">{{.Name}}</a></p>
+<p class="readme-head"><a href="{{.URL}}">{{.Name}}</a>{{if .Content.Preview}} {{template "switch"}}{{end}}</p>
 {{template "content" .Content}}
 {{- end}}
 </div>
@@ -468,12 +475,18 @@ var pageTmpl = template.Must(template.New("page").Parse(`<!doctype html>
 <script src="` + jsPath + `"></script>
 </body>
 </html>
-{{define "header"}}<a href="/">codeview</a> {{range .Crumbs}}/{{if .URL}}<a href="{{.URL}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}{{end}}{{if .File}} <button type="button" class="copy" data-path="{{.Path}}" title="Copy the file path, with :line when a line is selected">Copy path</button>{{end}}{{end}}
+{{define "header"}}<a href="/">codeview</a> {{range .Crumbs}}/{{if .URL}}<a href="{{.URL}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}{{end}}{{if .File}} <button type="button" class="copy" data-path="{{.Path}}" title="Copy the file path, with :line when a line is selected">Copy path</button>{{if .Content.Preview}} {{template "switch"}}{{end}}{{end}}{{end}}
+{{define "switch"}}<button type="button" class="md-switch" aria-pressed="false" title="Show the Markdown source with line numbers">Raw</button>{{end}}
 {{define "content"}}
 {{- if .Large}}
 <p class="notice">This file is too large to show ({{.SizeText}}). codeview shows files up to 1 MiB.</p>
 {{- else if .Binary}}
 <p class="notice">This is a binary file ({{.Size}} bytes). codeview does not show its content.</p>
+{{- else if .Preview}}
+<div class="md" data-view="preview">
+<div class="md-preview">{{.Preview}}</div>
+<div class="md-raw">{{.Code}}</div>
+</div>
 {{- else}}
 {{.Code}}
 {{- end}}

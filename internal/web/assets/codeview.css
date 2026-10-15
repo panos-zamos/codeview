@@ -62,3 +62,20 @@ pre.chroma .line::before { text-indent: 0; }
 
 /* D042: a file row in the tree shows the size of the file after its name, in the grey of the ▸ marks. */
 nav.tree .size { color: #8c959f; padding-right: 8px; }
+
+/* D043: a Markdown file shows its rendered form first. The Raw switch shows the highlighted source with line numbers. The styling of the rendered form stays bare (D018). */
+.md[data-view="preview"] > .md-raw, .md[data-view="raw"] > .md-preview { display: none; }
+header button.md-switch, .readme-head button.md-switch { margin-left: 8px; font: 12px/18px system-ui, sans-serif; padding: 0 8px; border: 1px solid #d0d7de; border-radius: 4px; background: #f6f8fa; color: #1f2328; cursor: pointer; }
+button.md-switch[aria-pressed="true"] { background: #ddf4ff; border-color: #54aeff; }
+.md-preview { font: 14px/1.5 system-ui, sans-serif; padding: 8px 0 32px; overflow-wrap: anywhere; }
+.md-preview h1, .md-preview h2 { padding-bottom: 4px; border-bottom: 1px solid #d0d7de; }
+.md-preview h1 { font-size: 24px; } .md-preview h2 { font-size: 20px; } .md-preview h3 { font-size: 16px; }
+.md-preview a { color: #0969da; }
+.md-preview code { font: 12px/1.45 ui-monospace, "JetBrains Mono", "DejaVu Sans Mono", Menlo, monospace; background: #eff2f5; padding: 1px 4px; border-radius: 4px; }
+.md-preview pre { background: #f6f8fa; padding: 8px 12px; border-radius: 6px; overflow-x: auto; }
+.md-preview pre code { background: none; padding: 0; }
+.md-preview blockquote { margin: 0; padding: 0 12px; color: #59636e; border-left: 4px solid #d0d7de; }
+.md-preview table { border-collapse: collapse; display: block; overflow-x: auto; }
+.md-preview th, .md-preview td { border: 1px solid #d0d7de; padding: 4px 10px; text-align: left; vertical-align: top; }
+.md-preview th { background: #f6f8fa; }
+.md-preview hr { border: 0; border-top: 1px solid #d0d7de; }
