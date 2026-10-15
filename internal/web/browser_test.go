@@ -497,19 +497,14 @@ func TestBackRestoresFileAndScroll(t *testing.T) {
 	long := filepath.Join(repo, "src", "long.go")
 	short := filepath.Join(repo, "src", "main.go")
 	const offset = 30000
-	var chunks int
 	var top float64
 	run(t, ctx,
 		open(base+urlpath.FileURL(long)),
-		eval(`document.querySelectorAll("pre.chroma .chunk").length`, &chunks),
 		eval(fmt.Sprintf(`document.querySelector("main").scrollTop = %d`, offset), nil),
 		eval(rowLink(short)+`.click()`, nil),
 		waitFor(`document.querySelector("main").dataset.path === `+jsString(short)),
 		eval(`document.querySelector("main").scrollTop`, &top),
 	)
-	if chunks != 7 {
-		t.Errorf("long file has %d blocks of lines, want 7", chunks)
-	}
 	if top != 0 {
 		t.Errorf("new file opens at scrollTop %v, want 0", top)
 	}
@@ -533,5 +528,100 @@ func TestBackRestoresFileAndScroll(t *testing.T) {
 	)
 	if top != 0 || mark != 1 {
 		t.Errorf("after forward: scrollTop = %v, mark = %d", top, mark)
+	}
+}
+
+// writeFile writes body to the file name below repo and returns its path.
+func writeFile(t *testing.T, repo, name, body string) string {
+	t.Helper()
+	p := filepath.Join(repo, filepath.FromSlash(name))
+	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// lineAtTop gives a JavaScript expression for the number of the line at the
+// top edge of the code pane.
+const lineAtTop = `(() => {
+	const pre = document.querySelector("pre.chroma");
+	const top = document.querySelector("main").getBoundingClientRect().top;
+	const el = document.elementFromPoint(pre.getBoundingClientRect().left + 120, top + 2);
+	const line = el && el.closest(".line");
+	return line ? Array.from(document.querySelectorAll("pre.chroma .line")).indexOf(line) + 1 : 0;
+})()`
+
+// TestLongLineEndShows checks read-file for a long line in a file of more
+// than 500 lines: the end of the line shows in the code pane. The 500-line
+// blocks of D010 cut a line that was wider than the block (Q005, D040).
+func TestLongLineEndShows(t *testing.T) {
+	s, _, repo := browserFixture(t)
+	ctx, base := tab(t, s)
+	var b strings.Builder
+	b.WriteString("package main\n\n")
+	for i := 3; i <= 600; i++ {
+		if i == 520 {
+			b.WriteString("// " + strings.Repeat("wide ", 80) + "END\n")
+			continue
+		}
+		fmt.Fprintf(&b, "var v%d = %d\n", i, i)
+	}
+	wide := writeFile(t, repo, "src/wide.go", b.String())
+	var res struct {
+		Right, PaneRight float64
+		Hit              bool
+	}
+	run(t, ctx,
+		open(base+urlpath.FileURL(wide)+"#L520"),
+		waitFor(`document.querySelectorAll("pre.chroma .line.hl").length === 1`),
+		eval(`(() => {
+			const line = document.querySelector("pre.chroma .line.hl");
+			const walk = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+			let node;
+			while ((node = walk.nextNode()) && !node.data.includes("END")) {}
+			const r = document.createRange();
+			const at = node.data.indexOf("END");
+			r.setStart(node, at);
+			r.setEnd(node, at + 3);
+			r.startContainer.parentElement.scrollIntoView({ block: "center" });
+			const box = r.getBoundingClientRect();
+			const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+			return { Right: box.right, PaneRight: document.querySelector("main").getBoundingClientRect().right, Hit: !!hit && line.contains(hit) };
+		})()`, &res),
+	)
+	if res.Right > res.PaneRight || !res.Hit {
+		t.Errorf("end of the long line does not show: its right edge is at %vpx, the pane ends at %vpx, hit test on it: %v", res.Right, res.PaneRight, res.Hit)
+	}
+}
+
+// TestBackRestoresWrappedLines checks back-forward for a long file whose
+// lines wrap: back shows the same line at the top of the code pane, not only
+// the same scroll offset (D010, D041).
+func TestBackRestoresWrappedLines(t *testing.T) {
+	s, _, repo := browserFixture(t)
+	ctx, base := tab(t, s)
+	var b strings.Builder
+	for i := 1; i <= 3000; i++ {
+		fmt.Fprintf(&b, "// line %d %s\n", i, strings.Repeat("wrap ", 25+i%30))
+	}
+	wrapped := writeFile(t, repo, "src/wrapped.go", b.String())
+	short := filepath.Join(repo, "src", "main.go")
+	var before, after int
+	run(t, ctx,
+		open(base+urlpath.FileURL(wrapped)),
+		eval(`document.querySelectorAll("pre.chroma .line")[1999].scrollIntoView({ block: "start" })`, nil),
+		eval(lineAtTop, &before),
+		eval(rowLink(short)+`.click()`, nil),
+		waitFor(`document.querySelector("main").dataset.path === `+jsString(short)),
+		eval(`history.back()`, nil),
+		waitFor(`document.querySelector("main").dataset.path === `+jsString(wrapped)),
+		waitFor(`new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => r(true)))))`),
+		eval(lineAtTop, &after),
+	)
+	if before < 1990 || before > 2000 {
+		t.Fatalf("line at the top before: %d, want about 2000", before)
+	}
+	if after != before {
+		t.Errorf("back shows line %d at the top, want %d", after, before)
 	}
 }

@@ -55,12 +55,7 @@ pre.chroma { margin: 0; padding: 8px 0; font: 13px/20px ui-monospace, "JetBrains
 pre.chroma .line { display: block; counter-increment: line; }
 pre.chroma .line::before { content: counter(line); display: inline-block; width: 6ch; margin-right: 3ch; text-align: right; color: #8c959f; user-select: none; cursor: pointer; }
 pre.chroma .line.hl { background: #fff8c5; }
-/* D010: a block of 500 lines paints only when it is near the view. */
-pre.chroma .chunk { display: block; content-visibility: auto; }
-pre.chroma .chunk-lines { display: block; }
 
-/* D039: a long Markdown line wraps at the edge of the column. The wrapped part starts below the text, not below the line number. */
-.md pre.chroma .line { white-space: pre-wrap; overflow-wrap: anywhere; padding-left: 9ch; text-indent: -9ch; }
-.md pre.chroma .line::before { text-indent: 0; }
-/* A Markdown chunk paints all its lines. Then a wrapped line does not change the height of a chunk after a scroll restore (D038, D010). */
-.md pre.chroma .chunk { content-visibility: visible; }
+/* D040: a long line wraps at the edge of the column, in each file. The wrapped part starts below the text, not below the line number (D039). */
+pre.chroma .line { white-space: pre-wrap; overflow-wrap: anywhere; padding-left: 9ch; text-indent: -9ch; }
+pre.chroma .line::before { text-indent: 0; }

@@ -192,9 +192,6 @@ type content struct {
 	Large    bool
 	Size     int64
 	SizeText string
-	// Markdown is true when the Markdown lexer highlights the file. A long
-	// Markdown line wraps (D039).
-	Markdown bool
 }
 
 var errRender = errors.New("cannot highlight")
@@ -220,7 +217,6 @@ func readContent(p, real string, fi os.FileInfo) (content, error) {
 	}
 	c.Code = out.HTML
 	c.Binary = out.Binary
-	c.Markdown = out.Lexer == "markdown" || strings.EqualFold(filepath.Ext(p), ".md")
 	c.Size = int64(len(src))
 	return c, nil
 }
@@ -478,8 +474,6 @@ var pageTmpl = template.Must(template.New("page").Parse(`<!doctype html>
 <p class="notice">This file is too large to show ({{.SizeText}}). codeview shows files up to 1 MiB.</p>
 {{- else if .Binary}}
 <p class="notice">This is a binary file ({{.Size}} bytes). codeview does not show its content.</p>
-{{- else if .Markdown}}
-<div class="md">{{.Code}}</div>
 {{- else}}
 {{.Code}}
 {{- end}}

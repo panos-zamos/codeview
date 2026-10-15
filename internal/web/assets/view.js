@@ -32,40 +32,7 @@
     return out;
   }
 
-  // ---- Line marks (D017) and long files (D010) --------------------------
-
-  const CHUNK = 500;
-
-  // chunk puts each 500 lines in a block with content-visibility: auto, so a
-  // long file paints fast and a saved scroll offset restores exactly. Style
-  // containment scopes CSS counters, so an inner holder resets the line
-  // counter for each block (D003).
-  function chunk() {
-    const code = main.querySelector("pre.chroma > code");
-    if (!code || code.dataset.chunked) return;
-    code.dataset.chunked = "1";
-    const lines = Array.from(code.children).filter((n) => n.classList.contains("line"));
-    if (lines.length <= CHUNK) return;
-    const frag = document.createDocumentFragment();
-    for (let i = 0; i < lines.length; i += CHUNK) {
-      const group = lines.slice(i, i + CHUNK);
-      const block = document.createElement("span");
-      block.className = "chunk";
-      block.style.containIntrinsicSize = "auto " + group.length * lineHeight() + "px";
-      const holder = document.createElement("span");
-      holder.className = "chunk-lines";
-      holder.style.counterReset = "line " + i;
-      holder.append(...group);
-      block.append(holder);
-      frag.append(block);
-    }
-    code.replaceChildren(frag);
-  }
-
-  function lineHeight() {
-    const pre = main.querySelector("pre.chroma");
-    return (pre && parseFloat(getComputedStyle(pre).lineHeight)) || 20;
-  }
+  // ---- Line marks (D017) -------------------------------------------------
 
   function codeLines() {
     return main.querySelectorAll("pre.chroma .line");
@@ -125,8 +92,8 @@
     const saved = history.state && history.state.scroll;
     if (typeof saved === "number") {
       main.scrollTop = saved;
-      // A block that has not painted yet can hold an estimate of its height.
-      // Apply the offset again on the next two frames.
+      // The layout can still change in the next frames. Apply the offset
+      // again on the next two frames.
       let frames = 2;
       const again = () => {
         if (Math.abs(main.scrollTop - saved) > 1) main.scrollTop = saved;
@@ -212,7 +179,6 @@
     } else if (tree) {
       tree.remove();
     }
-    chunk();
   }
 
   function adopt(el) {
@@ -527,7 +493,6 @@
 
   // ---- Start --------------------------------------------------------------
 
-  chunk();
   show();
   if (!history.state) history.replaceState({ scroll: null }, "");
 })();

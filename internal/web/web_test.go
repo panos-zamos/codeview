@@ -546,28 +546,3 @@ func TestDirectoryShowsReadme(t *testing.T) {
 		t.Error("a large README shows its content")
 	}
 }
-
-// TestMarkdownWrapBlock checks D039: a Markdown file gets the md block that
-// wraps a long line, a Go file does not, and no page has a look class or a
-// version label.
-func TestMarkdownWrapBlock(t *testing.T) {
-	s, _, repo := fixture(t)
-	md := filepath.Join(repo, "src", "notes.md")
-	if err := os.WriteFile(md, []byte("# Notes\n\n"+strings.Repeat("long ", 100)+"\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	body := do(t, s, "GET", urlpath.FileURL(md)).Body.String()
-	if !strings.Contains(body, `<div class="md"><pre class="chroma">`) {
-		t.Errorf("Markdown file: no md block:\n%.800s", body)
-	}
-	if !strings.Contains(body, `<title>notes.md</title>`) {
-		t.Errorf("Markdown file: title has a prefix:\n%.400s", body)
-	}
-	if strings.Contains(body, "look-") || strings.Contains(body, `class="look"`) {
-		t.Errorf("page has a look class or label:\n%.400s", body)
-	}
-	goFile := urlpath.FileURL(filepath.Join(repo, "src", "main.go"))
-	if body := do(t, s, "GET", goFile).Body.String(); strings.Contains(body, `class="md"`) {
-		t.Error("Go file has the md block")
-	}
-}
