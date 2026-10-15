@@ -2,8 +2,8 @@
 // adds what a static page cannot do: it opens a file with history.pushState
 // so the tree stays (D005), it keeps the scroll position on each history
 // entry (D010), and it adds the path finder (D004), the tree loads, the line
-// marks (D017), Copy path (D007) and the Raw switch of a Markdown file
-// (D043).
+// marks (D017), Copy path (D007), and the Raw switch and the heading links
+// of a Markdown file (D043, D045).
 //
 // It never writes text into the page as HTML, except the rows that the
 // server renders for the tree.
@@ -113,6 +113,17 @@
       return null;
     }
     return main.querySelector('[id="' + CSS.escape(id) + '"]');
+  }
+
+  // markHeading puts the fragment of a heading in the URL, for example
+  // #usage (D045). It changes the URL in place, as a click on a line number
+  // does (D024 item 1), so the mark is no history entry. The heading then
+  // goes to the top of the pane, where a reload or a link shows it.
+  function markHeading(hash) {
+    history.replaceState(history.state, "", location.pathname + location.search + hash);
+    const target = anchor();
+    if (target) target.scrollIntoView({ block: "start" });
+    stamp();
   }
 
   // ---- History and scroll (D010) -----------------------------------------
@@ -276,6 +287,12 @@
     }
     if (e.target.closest("button.md-switch")) {
       flip();
+      return;
+    }
+    const hlink = e.target.closest("main .md-preview a.anchor");
+    if (hlink) {
+      e.preventDefault();
+      markHeading(hlink.getAttribute("href"));
       return;
     }
 

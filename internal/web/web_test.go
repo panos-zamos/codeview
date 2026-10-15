@@ -512,7 +512,7 @@ func TestDirectoryShowsReadme(t *testing.T) {
 	if !strings.Contains(body, `<p class="readme-head"><a href="`+urlpath.FileURL(readme)+`">readme.md</a>`) {
 		t.Errorf("directory page has no link to its README:\n%s", body)
 	}
-	if !strings.Contains(body, `<h1 id="shown-title">Shown title</h1>`) || !strings.Contains(body, `class="chroma"`) || !strings.Contains(body, `class="md-switch"`) {
+	if !strings.Contains(body, `<h1 id="shown-title">Shown title<a href="#shown-title" class="anchor"`) || !strings.Contains(body, `class="chroma"`) || !strings.Contains(body, `class="md-switch"`) {
 		t.Errorf("directory page does not show the README as in the file view of a Markdown file:\n%s", body)
 	}
 	if tr := treeOf(t, body); !strings.Contains(tr, `class="f cur" data-path="`+readme+`"`) {
@@ -620,7 +620,7 @@ func TestMarkdownOpensRendered(t *testing.T) {
 	body := do(t, s, "GET", urlpath.FileURL(doc)).Body.String()
 	for _, want := range []string{
 		`<div class="md" data-view="preview">`,
-		`<h1 id="guide">Guide</h1>`,
+		`<h1 id="guide">Guide<a href="#guide" class="anchor"`,
 		`href="` + urlpath.FileURL(filepath.Join(src, "main.go")) + `"`,
 		`<div class="md-raw"><pre class="chroma">`,
 		`<button type="button" class="md-switch" aria-pressed="false"`,
@@ -641,7 +641,7 @@ func TestMarkdownOpensRendered(t *testing.T) {
 		t.Fatal(err)
 	}
 	body = do(t, s, "GET", urlpath.FileURL(src)).Body.String()
-	if !strings.Contains(body, `<h1 id="guide">Guide</h1>`) || !strings.Contains(body, `href="`+urlpath.FileURL(filepath.Join(src, "main.go"))+`"`) {
+	if !strings.Contains(body, `<h1 id="guide">Guide<a href="#guide" class="anchor"`) || !strings.Contains(body, `href="`+urlpath.FileURL(filepath.Join(src, "main.go"))+`"`) {
 		t.Errorf("directory README is not rendered, or its link is not below the directory:\n%s", body)
 	}
 	if !strings.Contains(body, `class="md-switch"`) || !strings.Contains(body, `<div class="md-raw"><pre class="chroma">`) {

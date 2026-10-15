@@ -8,7 +8,8 @@ import (
 // TestMarkdownRendersSafely checks D043: a Markdown file renders as HTML with
 // its tables and heading ids. A relative link or image points to the
 // codeview URL of its target. HTML in the file, a javascript: link and a
-// task list box do not go into the page.
+// task list box do not go into the page. Each heading ends with a link to
+// its own id (D045).
 func TestMarkdownRendersSafely(t *testing.T) {
 	src := "# Usage notes\n\n" +
 		"See [the code](../src/main.go#L3), [a part](#usage-notes) and [the web](https://example.com/x).\n\n" +
@@ -24,7 +25,7 @@ func TestMarkdownRendersSafely(t *testing.T) {
 	}
 	html := string(out)
 	for _, want := range []string{
-		`<h1 id="usage-notes">Usage notes</h1>`,
+		`<h1 id="usage-notes">Usage notes<a href="#usage-notes" class="anchor" title="Put this heading in the URL">#</a></h1>`,
 		`href="/file:/r/app/src/main.go#L3"`,
 		`href="#usage-notes"`,
 		`href="https://example.com/x"`,

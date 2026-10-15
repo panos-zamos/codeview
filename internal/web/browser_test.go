@@ -762,3 +762,76 @@ func TestMarkdownLineOpensRaw(t *testing.T) {
 		t.Errorf("the heading is %vpx from the top of the pane after a link from another file", gap)
 	}
 }
+
+// TestHeadingLinkMarksHeading checks D045: the link after a heading puts the
+// id of the heading in the URL, in place, with no history entry. The id of a
+// heading named L42 is l42, so it is no line, and the rendered form stays.
+// Back returns to the heading, and a new visit of its URL opens at the
+// heading.
+func TestHeadingLinkMarksHeading(t *testing.T) {
+	s, _, repo := browserFixture(t)
+	ctx, base := tab(t, s)
+	var b strings.Builder
+	b.WriteString("# Guide\n\n")
+	for i := 1; i <= 200; i++ {
+		fmt.Fprintf(&b, "Paragraph %d of the guide.\n\n", i)
+	}
+	b.WriteString("## L42\n\n")
+	for i := 1; i <= 100; i++ {
+		fmt.Fprintf(&b, "Last paragraph %d.\n\n", i)
+	}
+	doc := writeFile(t, repo, "src/guide.md", b.String())
+	short := filepath.Join(repo, "src", "main.go")
+	const gapToTop = `Math.abs(document.getElementById("l42").getBoundingClientRect().top - document.querySelector("main").getBoundingClientRect().top)`
+	var before, after int
+	var hash string
+	var preview bool
+	var marked int
+	var gap float64
+	run(t, ctx,
+		open(base+urlpath.FileURL(doc)),
+		eval(`document.getElementById("l42").scrollIntoView({ block: "center" })`, nil),
+		eval(`history.length`, &before),
+		eval(`document.querySelector('h2#l42 > a.anchor[href="#l42"]').click()`, nil),
+		eval(`history.length`, &after),
+		eval(`location.hash`, &hash),
+		eval(shown(".md-preview h1"), &preview),
+		eval(`document.querySelectorAll("pre.chroma .line.hl").length`, &marked),
+		eval(gapToTop, &gap),
+	)
+	if hash != "#l42" || after != before {
+		t.Fatalf("after a click on the heading link: hash %q, history length %d, want #l42 and %d", hash, after, before)
+	}
+	if !preview || marked != 0 {
+		t.Errorf("after a click on the heading link: rendered form shows %v, %d marked lines", preview, marked)
+	}
+	if gap > 30 {
+		t.Errorf("the heading is %vpx from the top of the pane after a click on its link", gap)
+	}
+
+	// Back from another file returns to the heading, in the rendered form.
+	run(t, ctx,
+		eval(rowLink(short)+`.click()`, nil),
+		waitFor(`document.querySelector("main").dataset.path === `+jsString(short)),
+		eval(`history.back()`, nil),
+		waitFor(`document.querySelector("main").dataset.path === `+jsString(doc)),
+		waitFor(`new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => r(true)))))`),
+		eval(`location.hash`, &hash),
+		eval(shown(".md-preview h1"), &preview),
+		eval(gapToTop, &gap),
+	)
+	if hash != "#l42" || !preview || gap > 30 {
+		t.Errorf("after back: hash %q, rendered form shows %v, heading %vpx from the top", hash, preview, gap)
+	}
+
+	// A new visit of the URL with the heading opens at the heading.
+	run(t, ctx,
+		open(base+urlpath.FileURL(doc)+"#l42"),
+		waitFor(`new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))`),
+		eval(shown(".md-preview h1"), &preview),
+		eval(gapToTop, &gap),
+	)
+	if !preview || gap > 30 {
+		t.Errorf("a new visit of #l42: rendered form shows %v, heading %vpx from the top", preview, gap)
+	}
+}

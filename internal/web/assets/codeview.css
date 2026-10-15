@@ -79,3 +79,6 @@ button.md-switch[aria-pressed="true"] { background: #ddf4ff; border-color: #54ae
 .md-preview th, .md-preview td { border: 1px solid #d0d7de; padding: 4px 10px; text-align: left; vertical-align: top; }
 .md-preview th { background: #f6f8fa; }
 .md-preview hr { border: 0; border-top: 1px solid #d0d7de; }
+/* D045: each heading ends with a link that puts the heading in the URL. It is light grey, and blue under the mouse, as the re-root arrow of D030 item 1. */
+.md-preview a.anchor { margin-left: 8px; color: #8c959f; font-weight: 400; text-decoration: none; }
+.md-preview a.anchor:hover { color: #0969da; }
