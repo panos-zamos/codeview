@@ -546,3 +546,62 @@ func TestDirectoryShowsReadme(t *testing.T) {
 		t.Error("a large README shows its content")
 	}
 }
+
+// TestTreeShowsFileSize checks D042: each file row of the tree shows the size
+// of the file, a directory row shows none, and a link to a file outside the
+// roots shows none.
+func TestTreeShowsFileSize(t *testing.T) {
+	s, root, repo := fixture(t)
+	src := filepath.Join(repo, "src")
+	if err := os.WriteFile(filepath.Join(src, "big.txt"), []byte(strings.Repeat("x", 1536)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(src, "deep"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(filepath.Dir(root), "outside", "secret"), filepath.Join(src, "away")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(src, "main.go"), filepath.Join(src, "near")); err != nil {
+		t.Fatal(err)
+	}
+	row := func(body, p string) string {
+		t.Helper()
+		i := strings.Index(body, `data-path="`+p+`"`)
+		if i < 0 {
+			t.Fatalf("no row for %s:\n%s", p, body)
+		}
+		j := strings.Index(body[i:], "</li>")
+		return body[i : i+j]
+	}
+	level := do(t, s, "GET", treePath+"?path="+url.QueryEscape(src)).Body.String()
+	page := treeOf(t, do(t, s, "GET", urlpath.FileURL(src)).Body.String())
+	for name, body := range map[string]string{"level": level, "page": page} {
+		if r := row(body, filepath.Join(src, "main.go")); !strings.Contains(r, `<span class="size" title="29 bytes">29 B</span>`) {
+			t.Errorf("%s: main.go row has no size: %s", name, r)
+		}
+		if r := row(body, filepath.Join(src, "big.txt")); !strings.Contains(r, `>1.5 KiB</span>`) {
+			t.Errorf("%s: big.txt row has no size: %s", name, r)
+		}
+		if r := row(body, filepath.Join(src, "near")); !strings.Contains(r, `>29 B</span>`) {
+			t.Errorf("%s: a link to a file below the root has no size: %s", name, r)
+		}
+		if r := row(body, filepath.Join(src, "deep")); strings.Contains(r, `class="size"`) {
+			t.Errorf("%s: a directory row has a size: %s", name, r)
+		}
+		if r := row(body, filepath.Join(src, "away")); strings.Contains(r, `class="size"`) {
+			t.Errorf("%s: a link outside the roots has a size: %s", name, r)
+		}
+	}
+}
+
+func TestShortSize(t *testing.T) {
+	for n, want := range map[int64]string{
+		0: "0 B", 1023: "1023 B", 1024: "1.0 KiB", 1536: "1.5 KiB", 10 << 10: "10 KiB",
+		1<<20 - 1: "1.0 MiB", 1 << 20: "1.0 MiB", 25 << 20: "25 MiB", 3 << 30: "3.0 GiB",
+	} {
+		if got := shortSize(n); got != want {
+			t.Errorf("shortSize(%d) = %q, want %q", n, got, want)
+		}
+	}
+}

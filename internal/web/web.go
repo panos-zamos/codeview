@@ -241,7 +241,7 @@ type entry struct {
 // serveDir writes the shell with the tree re-rooted at the directory p
 // (spec node directory-url-roots). The tree shows one level of p.
 func (s *Server) serveDir(w http.ResponseWriter, p, real, root string) {
-	entries, err := listDir(p, real)
+	entries, err := s.listDir(p, real)
 	if err != nil {
 		notFound(w)
 		return
@@ -303,7 +303,7 @@ func (s *Server) serveTreeLevel(w http.ResponseWriter, p string) {
 		notFound(w)
 		return
 	}
-	nodes, err := listDir(p, real)
+	nodes, err := s.listDir(p, real)
 	if err != nil {
 		notFound(w)
 		return
@@ -478,5 +478,5 @@ var pageTmpl = template.Must(template.New("page").Parse(`<!doctype html>
 {{.Code}}
 {{- end}}
 {{- end}}
-{{define "rows"}}{{range .}}<li class="{{if .Dir}}d{{else}}f{{end}}{{if .Open}} open{{end}}{{if .Current}} cur{{end}}" data-path="{{.Path}}"><a class="n" href="{{.URL}}">{{.Name}}</a>{{if .Dir}}<a class="scope" href="{{.URL}}" title="Scope the tree to this folder">&#8594;</a>{{end}}{{if .Open}}<ul>{{template "rows" .Children}}</ul>{{end}}</li>
+{{define "rows"}}{{range .}}<li class="{{if .Dir}}d{{else}}f{{end}}{{if .Open}} open{{end}}{{if .Current}} cur{{end}}" data-path="{{.Path}}"><a class="n" href="{{.URL}}">{{.Name}}</a>{{if .Size}}<span class="size" title="{{.Bytes}} bytes">{{.Size}}</span>{{end}}{{if .Dir}}<a class="scope" href="{{.URL}}" title="Scope the tree to this folder">&#8594;</a>{{end}}{{if .Open}}<ul>{{template "rows" .Children}}</ul>{{end}}</li>
 {{end}}{{end}}`))

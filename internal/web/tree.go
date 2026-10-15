@@ -1,6 +1,7 @@
 package web
 
 import (
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -17,6 +18,11 @@ type node struct {
 	Path string
 	URL  string
 	Dir  bool
+	// Size is the size of a file in a short form, and Bytes its exact size
+	// (D042). Both are empty for a directory, and for a link whose target is
+	// outside the roots.
+	Size  string
+	Bytes int64
 	// Open is true when the page already holds the children of this row.
 	Open     bool
 	Current  bool
@@ -34,8 +40,8 @@ type tree struct {
 
 // listDir returns the entries of the directory p, one level only (spec node
 // one-level-load). Directories come first. It leaves out each .git entry.
-// Real is the resolved path of p.
-func listDir(p, real string) ([]node, error) {
+// Each file row gets its size (D042). Real is the resolved path of p.
+func (s *Server) listDir(p, real string) ([]node, error) {
 	des, err := os.ReadDir(real)
 	if err != nil {
 		return nil, err
@@ -46,16 +52,47 @@ func listDir(p, real string) ([]node, error) {
 			continue
 		}
 		child := filepath.Join(p, de.Name())
-		isDir := de.IsDir()
+		n := node{Name: de.Name(), Path: child, URL: urlpath.FileURL(child), Dir: de.IsDir()}
+		var fi fs.FileInfo
 		if de.Type()&fs.ModeSymlink != 0 {
-			if fi, err := os.Stat(filepath.Join(real, de.Name())); err == nil {
-				isDir = fi.IsDir()
+			// A link to a target outside the roots gets no size, so that the
+			// tree tells nothing about a file outside the roots (own-roots).
+			if t, err := os.Stat(filepath.Join(real, de.Name())); err == nil {
+				n.Dir = t.IsDir()
+				if s.below(filepath.Join(real, de.Name())) {
+					fi = t
+				}
 			}
+		} else if info, err := de.Info(); err == nil {
+			fi = info
 		}
-		out = append(out, node{Name: de.Name(), Path: child, URL: urlpath.FileURL(child), Dir: isDir})
+		if fi != nil && fi.Mode().IsRegular() {
+			n.Size, n.Bytes = shortSize(fi.Size()), fi.Size()
+		}
+		out = append(out, n)
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Dir && !out[j].Dir })
 	return out, nil
+}
+
+// shortSize gives a file size in a form that fits a tree row: bytes below
+// 1 KiB, then KiB or MiB with one decimal below 10 and none above.
+func shortSize(n int64) string {
+	unit := func(v float64, name string) string {
+		if v < 9.95 {
+			return fmt.Sprintf("%.1f %s", v, name)
+		}
+		return fmt.Sprintf("%.0f %s", v, name)
+	}
+	switch {
+	case n < 1<<10:
+		return fmt.Sprintf("%d B", n)
+	case n < 1<<20-1<<10/2:
+		return unit(float64(n)/(1<<10), "KiB")
+	case n < 1<<30:
+		return unit(float64(n)/(1<<20), "MiB")
+	}
+	return unit(float64(n)/(1<<30), "GiB")
 }
 
 // below reports whether p, with symbolic links resolved, is below a root.
@@ -109,7 +146,7 @@ func (s *Server) level(dir, open string) []node {
 	if err != nil {
 		return nil
 	}
-	nodes, err := listDir(dir, real)
+	nodes, err := s.listDir(dir, real)
 	if err != nil {
 		return nil
 	}

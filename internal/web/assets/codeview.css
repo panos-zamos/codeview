@@ -59,3 +59,6 @@ pre.chroma .line.hl { background: #fff8c5; }
 /* D040: a long line wraps at the edge of the column, in each file. The wrapped part starts below the text, not below the line number (D039). */
 pre.chroma .line { white-space: pre-wrap; overflow-wrap: anywhere; padding-left: 9ch; text-indent: -9ch; }
 pre.chroma .line::before { text-indent: 0; }
+
+/* D042: a file row in the tree shows the size of the file after its name, in the grey of the ▸ marks. */
+nav.tree .size { color: #8c959f; padding-right: 8px; }
