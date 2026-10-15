@@ -34,9 +34,6 @@ type Server struct {
 	home  string
 	css   []byte
 	js    []byte
-	// look is "a" or "b", the version of the look of long Markdown lines for
-	// the owner's sign-off (D038). It is empty when no version is selected.
-	look string
 }
 
 // New returns a handler that serves the repositories in index. Home is the
@@ -58,18 +55,6 @@ const (
 	pathsPath = "/api/paths"
 	treePath  = "/api/tree"
 )
-
-// SetLook selects version "a" or "b" of the look of long Markdown lines
-// (D038). An empty look keeps the look of today, with no label.
-func (s *Server) SetLook(look string) error {
-	look = strings.ToLower(look)
-	switch look {
-	case "", "a", "b":
-		s.look = look
-		return nil
-	}
-	return fmt.Errorf("unknown look %q: use a or b", look)
-}
 
 // MaxFileSize is the largest file that codeview shows (D020). A larger file
 // shows a notice with its size.
@@ -207,7 +192,8 @@ type content struct {
 	Large    bool
 	Size     int64
 	SizeText string
-	// Markdown is true when the Markdown lexer highlights the file (D038).
+	// Markdown is true when the Markdown lexer highlights the file. A long
+	// Markdown line wraps (D039).
 	Markdown bool
 }
 
@@ -432,12 +418,9 @@ type page struct {
 	Readme  *readme
 	Groups  []repoGroup
 	Home    bool
-	// Look is the version of the look, "a" or "b", or empty (D038).
-	Look string
 }
 
 func (s *Server) write(w http.ResponseWriter, p page) {
-	p.Look = s.look
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	// D008: a reload must show the version on disk now.
@@ -448,15 +431,15 @@ func (s *Server) write(w http.ResponseWriter, p page) {
 	}
 }
 
-var pageTmpl = template.Must(template.New("page").Funcs(template.FuncMap{"label": strings.ToUpper}).Parse(`<!doctype html>
+var pageTmpl = template.Must(template.New("page").Parse(`<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{with .Look}}{{label .}} · {{end}}{{.Title}}</title>
+<title>{{.Title}}</title>
 <link rel="stylesheet" href="` + cssPath + `">
 </head>
-<body class="{{if .Tree}}shell{{else}}plain{{end}}{{with .Look}} look-{{.}}{{end}}">
+<body class="{{if .Tree}}shell{{else}}plain{{end}}">
 <header>{{template "header" .}}</header>
 {{- if .Tree}}
 <nav class="tree" data-root="{{.Tree.Root}}" aria-label="Files">
@@ -489,7 +472,7 @@ var pageTmpl = template.Must(template.New("page").Funcs(template.FuncMap{"label"
 <script src="` + jsPath + `"></script>
 </body>
 </html>
-{{define "header"}}{{with .Look}}<span class="look">version {{label .}}</span>{{end}}<a href="/">codeview</a> {{range .Crumbs}}/{{if .URL}}<a href="{{.URL}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}{{end}}{{if .File}} <button type="button" class="copy" data-path="{{.Path}}" title="Copy the file path, with :line when a line is selected">Copy path</button>{{end}}{{end}}
+{{define "header"}}<a href="/">codeview</a> {{range .Crumbs}}/{{if .URL}}<a href="{{.URL}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}{{end}}{{if .File}} <button type="button" class="copy" data-path="{{.Path}}" title="Copy the file path, with :line when a line is selected">Copy path</button>{{end}}{{end}}
 {{define "content"}}
 {{- if .Large}}
 <p class="notice">This file is too large to show ({{.SizeText}}). codeview shows files up to 1 MiB.</p>
