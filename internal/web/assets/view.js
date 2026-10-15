@@ -2,7 +2,7 @@
 // adds what a static page cannot do: it opens a file with history.pushState
 // so the tree stays (D005), it keeps the scroll position on each history
 // entry (D010), and it adds the path finder (D004), the tree loads, the line
-// marks (D017), Copy path (D007), and the Raw switch and the heading links
+// marks (D017), Copy path (D007), and the view switch and the heading links
 // of a Markdown file (D043, D045).
 //
 // It never writes text into the page as HTML, except the rows that the
@@ -63,7 +63,7 @@
 
   // ---- Markdown view (D043) ----------------------------------------------
 
-  // A Markdown file shows its rendered form first. The Raw switch shows the
+  // A Markdown file shows its rendered form first. The switch shows the
   // highlighted source with line numbers. The view of a history entry is in
   // history.state, so back and forward show the same view. A line in the URL
   // needs the line numbers, so it shows the source.
@@ -76,12 +76,19 @@
     return history.state && history.state.view === "raw" ? "raw" : "preview";
   }
 
+  // The label of the switch names the view that shows now (D046).
+  const LABELS = {
+    preview: ["Preview", "The rendered form shows. Click to show the Markdown source with line numbers."],
+    raw: ["Raw", "The Markdown source shows. Click to show the rendered form."],
+  };
+
   function setView(view) {
     const box = mdBox();
     if (!box) return;
     box.dataset.view = view;
     for (const b of document.querySelectorAll("button.md-switch")) {
-      b.setAttribute("aria-pressed", view === "raw" ? "true" : "false");
+      b.textContent = LABELS[view][0];
+      b.title = LABELS[view][1];
     }
   }
 

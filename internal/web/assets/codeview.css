@@ -63,10 +63,9 @@ pre.chroma .line::before { text-indent: 0; }
 /* D042: a file row in the tree shows the size of the file after its name, in the grey of the ▸ marks. */
 nav.tree .size { color: #8c959f; padding-right: 8px; }
 
-/* D043: a Markdown file shows its rendered form first. The Raw switch shows the highlighted source with line numbers. The styling of the rendered form stays bare (D018). */
+/* D043: a Markdown file shows its rendered form first. The switch shows the highlighted source with line numbers. Its label names the view that shows, so it has no pressed look (D046). The styling of the rendered form stays bare (D018). */
 .md[data-view="preview"] > .md-raw, .md[data-view="raw"] > .md-preview { display: none; }
 header button.md-switch, .readme-head button.md-switch { margin-left: 8px; font: 12px/18px system-ui, sans-serif; padding: 0 8px; border: 1px solid #d0d7de; border-radius: 4px; background: #f6f8fa; color: #1f2328; cursor: pointer; }
-button.md-switch[aria-pressed="true"] { background: #ddf4ff; border-color: #54aeff; }
 .md-preview { font: 14px/1.5 system-ui, sans-serif; padding: 8px 0 32px; overflow-wrap: anywhere; }
 .md-preview h1, .md-preview h2 { padding-bottom: 4px; border-bottom: 1px solid #d0d7de; }
 .md-preview h1 { font-size: 24px; } .md-preview h2 { font-size: 20px; color: inherit; margin: 24px 0 16px; } .md-preview h3 { font-size: 16px; }

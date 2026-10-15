@@ -648,32 +648,35 @@ func shown(sel string) string {
 	return `(() => { const el = document.querySelector(` + jsString(sel) + `); return !!el && el.getClientRects().length > 0; })()`
 }
 
-// TestMarkdownRawSwitch checks D043: a Markdown file opens rendered, the Raw
+// TestMarkdownRawSwitch checks D043: a Markdown file opens rendered, the
 // switch shows the source with line numbers, and back returns to the same
-// view at the same scroll position.
+// view at the same scroll position. The label of the switch names the view
+// that shows (D046).
 func TestMarkdownRawSwitch(t *testing.T) {
 	s, _, repo := browserFixture(t)
 	ctx, base := tab(t, s)
 	doc := mdFixture(t, repo)
 	short := filepath.Join(repo, "src", "main.go")
+	const label = `document.querySelector("button.md-switch").textContent`
 	var preview, raw bool
-	var pressed string
+	var text string
 	run(t, ctx,
 		open(base+urlpath.FileURL(doc)),
 		eval(shown(".md-preview h1"), &preview),
 		eval(shown(".md-raw pre.chroma"), &raw),
+		eval(label, &text),
 	)
-	if !preview || raw {
-		t.Fatalf("at open: rendered form shows %v, source shows %v", preview, raw)
+	if !preview || raw || text != "Preview" {
+		t.Fatalf("at open: rendered form shows %v, source shows %v, label %q", preview, raw, text)
 	}
 	run(t, ctx,
 		eval(`document.querySelector("button.md-switch").click()`, nil),
 		eval(shown(".md-preview h1"), &preview),
 		eval(shown(".md-raw pre.chroma"), &raw),
-		eval(`document.querySelector("button.md-switch").getAttribute("aria-pressed")`, &pressed),
+		eval(label, &text),
 	)
-	if preview || !raw || pressed != "true" {
-		t.Fatalf("after Raw: rendered form shows %v, source shows %v, pressed %q", preview, raw, pressed)
+	if preview || !raw || text != "Raw" {
+		t.Fatalf("after the switch: rendered form shows %v, source shows %v, label %q", preview, raw, text)
 	}
 
 	const offset = 1500
@@ -689,9 +692,10 @@ func TestMarkdownRawSwitch(t *testing.T) {
 		eval(shown(".md-raw pre.chroma"), &raw),
 		eval(`document.querySelector("main").scrollTop`, &top),
 		eval(`window.__mark || 0`, &mark),
+		eval(label, &text),
 	)
-	if !raw || mark != 1 {
-		t.Errorf("after back: source shows %v, mark %d, want the source with no page load", raw, mark)
+	if !raw || mark != 1 || text != "Raw" {
+		t.Errorf("after back: source shows %v, mark %d, label %q, want the source with no page load", raw, mark, text)
 	}
 
 	// A new history entry opens the rendered form again.
@@ -701,9 +705,10 @@ func TestMarkdownRawSwitch(t *testing.T) {
 		eval(rowLink(doc)+`.click()`, nil),
 		waitFor(`document.querySelector("main").dataset.path === `+jsString(doc)),
 		eval(shown(".md-preview h1"), &preview),
+		eval(label, &text),
 	)
-	if !preview {
-		t.Error("a new visit does not open the rendered form")
+	if !preview || text != "Preview" {
+		t.Errorf("a new visit: rendered form shows %v, label %q", preview, text)
 	}
 }
 
@@ -717,23 +722,25 @@ func TestMarkdownLineOpensRaw(t *testing.T) {
 	doc := mdFixture(t, repo)
 	var raw, preview bool
 	var marked int
-	var hash string
+	var hash, text string
 	run(t, ctx,
 		open(base+urlpath.LineURL(doc, 300)),
 		waitFor(`document.querySelectorAll("pre.chroma .line.hl").length === 1`),
 		eval(shown(".md-raw pre.chroma"), &raw),
 		eval(`Array.from(document.querySelectorAll("pre.chroma .line")).indexOf(document.querySelector("pre.chroma .line.hl")) + 1`, &marked),
+		eval(`document.querySelector("button.md-switch").textContent`, &text),
 	)
-	if !raw || marked != 300 {
-		t.Fatalf("#L300: source shows %v, marked line %d", raw, marked)
+	if !raw || marked != 300 || text != "Raw" {
+		t.Fatalf("#L300: source shows %v, marked line %d, label %q", raw, marked, text)
 	}
 	run(t, ctx,
 		eval(`document.querySelector("button.md-switch").click()`, nil),
 		eval(shown(".md-preview h1"), &preview),
 		eval(`location.hash`, &hash),
+		eval(`document.querySelector("button.md-switch").textContent`, &text),
 	)
-	if !preview || hash != "" {
-		t.Errorf("after the switch: rendered form shows %v, hash %q", preview, hash)
+	if !preview || hash != "" || text != "Preview" {
+		t.Errorf("after the switch: rendered form shows %v, hash %q, label %q", preview, hash, text)
 	}
 
 	var gap float64
