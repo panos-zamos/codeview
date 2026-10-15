@@ -76,10 +76,10 @@
     return history.state && history.state.view === "raw" ? "raw" : "preview";
   }
 
-  // The label of the switch names the view that shows now (D046).
+  // The label of the switch names the view that a click opens (D047).
   const LABELS = {
-    preview: ["Preview", "The rendered form shows. Click to show the Markdown source with line numbers."],
-    raw: ["Raw", "The Markdown source shows. Click to show the rendered form."],
+    preview: ["Raw", "The rendered form shows. Click to show the Markdown source with line numbers."],
+    raw: ["Preview", "The Markdown source shows. Click to show the rendered form."],
   };
 
   function setView(view) {

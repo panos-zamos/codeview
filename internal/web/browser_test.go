@@ -651,7 +651,7 @@ func shown(sel string) string {
 // TestMarkdownRawSwitch checks D043: a Markdown file opens rendered, the
 // switch shows the source with line numbers, and back returns to the same
 // view at the same scroll position. The label of the switch names the view
-// that shows (D046).
+// that a click opens (D047).
 func TestMarkdownRawSwitch(t *testing.T) {
 	s, _, repo := browserFixture(t)
 	ctx, base := tab(t, s)
@@ -666,7 +666,7 @@ func TestMarkdownRawSwitch(t *testing.T) {
 		eval(shown(".md-raw pre.chroma"), &raw),
 		eval(label, &text),
 	)
-	if !preview || raw || text != "Preview" {
+	if !preview || raw || text != "Raw" {
 		t.Fatalf("at open: rendered form shows %v, source shows %v, label %q", preview, raw, text)
 	}
 	run(t, ctx,
@@ -675,7 +675,7 @@ func TestMarkdownRawSwitch(t *testing.T) {
 		eval(shown(".md-raw pre.chroma"), &raw),
 		eval(label, &text),
 	)
-	if preview || !raw || text != "Raw" {
+	if preview || !raw || text != "Preview" {
 		t.Fatalf("after the switch: rendered form shows %v, source shows %v, label %q", preview, raw, text)
 	}
 
@@ -694,7 +694,7 @@ func TestMarkdownRawSwitch(t *testing.T) {
 		eval(`window.__mark || 0`, &mark),
 		eval(label, &text),
 	)
-	if !raw || mark != 1 || text != "Raw" {
+	if !raw || mark != 1 || text != "Preview" {
 		t.Errorf("after back: source shows %v, mark %d, label %q, want the source with no page load", raw, mark, text)
 	}
 
@@ -707,7 +707,7 @@ func TestMarkdownRawSwitch(t *testing.T) {
 		eval(shown(".md-preview h1"), &preview),
 		eval(label, &text),
 	)
-	if !preview || text != "Preview" {
+	if !preview || text != "Raw" {
 		t.Errorf("a new visit: rendered form shows %v, label %q", preview, text)
 	}
 }
@@ -730,7 +730,7 @@ func TestMarkdownLineOpensRaw(t *testing.T) {
 		eval(`Array.from(document.querySelectorAll("pre.chroma .line")).indexOf(document.querySelector("pre.chroma .line.hl")) + 1`, &marked),
 		eval(`document.querySelector("button.md-switch").textContent`, &text),
 	)
-	if !raw || marked != 300 || text != "Raw" {
+	if !raw || marked != 300 || text != "Preview" {
 		t.Fatalf("#L300: source shows %v, marked line %d, label %q", raw, marked, text)
 	}
 	run(t, ctx,
@@ -739,7 +739,7 @@ func TestMarkdownLineOpensRaw(t *testing.T) {
 		eval(`location.hash`, &hash),
 		eval(`document.querySelector("button.md-switch").textContent`, &text),
 	)
-	if !preview || hash != "" || text != "Preview" {
+	if !preview || hash != "" || text != "Raw" {
 		t.Errorf("after the switch: rendered form shows %v, hash %q, label %q", preview, hash, text)
 	}
 

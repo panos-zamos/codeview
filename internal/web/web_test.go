@@ -608,7 +608,7 @@ func TestShortSize(t *testing.T) {
 
 // TestMarkdownOpensRendered checks D043: the page of a Markdown file holds
 // the rendered form first, the highlighted source for the switch, and the
-// switch, whose label names the rendered form (D046). A relative link of a README on a directory page points below
+// switch, whose label names the source that a click opens (D047). A relative link of a README on a directory page points below
 // that directory, also though the directory URL has no last slash.
 func TestMarkdownOpensRendered(t *testing.T) {
 	s, _, repo := fixture(t)
@@ -623,7 +623,7 @@ func TestMarkdownOpensRendered(t *testing.T) {
 		`<h1 id="guide">Guide<a href="#guide" class="anchor"`,
 		`href="` + urlpath.FileURL(filepath.Join(src, "main.go")) + `"`,
 		`<div class="md-raw"><pre class="chroma">`,
-		`<button type="button" class="md-switch" title="The rendered form shows. Click to show the Markdown source with line numbers.">Preview</button>`,
+		`<button type="button" class="md-switch" title="The rendered form shows. Click to show the Markdown source with line numbers.">Raw</button>`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("Markdown page has no %s:\n%s", want, body)

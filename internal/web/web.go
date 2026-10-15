@@ -476,7 +476,7 @@ var pageTmpl = template.Must(template.New("page").Parse(`<!doctype html>
 </body>
 </html>
 {{define "header"}}<a href="/">codeview</a> {{range .Crumbs}}/{{if .URL}}<a href="{{.URL}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}{{end}}{{if .File}} <button type="button" class="copy" data-path="{{.Path}}" title="Copy the file path, with :line when a line is selected">Copy path</button>{{if .Content.Preview}} {{template "switch"}}{{end}}{{end}}{{end}}
-{{define "switch"}}<button type="button" class="md-switch" title="The rendered form shows. Click to show the Markdown source with line numbers.">Preview</button>{{end}}
+{{define "switch"}}<button type="button" class="md-switch" title="The rendered form shows. Click to show the Markdown source with line numbers.">Raw</button>{{end}}
 {{define "content"}}
 {{- if .Large}}
 <p class="notice">This file is too large to show ({{.SizeText}}). codeview shows files up to 1 MiB.</p>
