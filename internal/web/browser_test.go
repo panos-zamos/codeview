@@ -842,3 +842,37 @@ func TestHeadingLinkMarksHeading(t *testing.T) {
 		t.Errorf("a new visit of #l42: rendered form shows %v, heading %vpx from the top", preview, gap)
 	}
 }
+
+// TestReadmeHeaderSwitch checks D048: in each version, the switch in the
+// header of a directory page shows the source of the README, and a second
+// click shows the rendered form again.
+func TestReadmeHeaderSwitch(t *testing.T) {
+	s, _, repo := browserFixture(t)
+	writeFile(t, repo, "src/README.md", "# Shown title\n\nShown text.\n")
+	src := filepath.Join(repo, "src")
+	for _, look := range []string{"a", "b"} {
+		if err := s.SetLook(look); err != nil {
+			t.Fatal(err)
+		}
+		ctx, base := tab(t, s)
+		var preview, raw bool
+		var text string
+		run(t, ctx,
+			open(base+urlpath.FileURL(src)),
+			eval(`document.querySelector("header button.md-switch").click()`, nil),
+			eval(shown("main .md-preview h1"), &preview),
+			eval(shown("main .md-raw pre.chroma"), &raw),
+			eval(`document.querySelector("header button.md-switch").textContent`, &text),
+		)
+		if preview || !raw || text != "Preview" {
+			t.Errorf("look %s, after a click: rendered form shows %v, source shows %v, label %q", look, preview, raw, text)
+		}
+		run(t, ctx,
+			eval(`document.querySelector("header button.md-switch").click()`, nil),
+			eval(shown("main .md-preview h1"), &preview),
+		)
+		if !preview {
+			t.Errorf("look %s, after a second click: the rendered form does not show", look)
+		}
+	}
+}

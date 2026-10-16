@@ -648,3 +648,61 @@ func TestMarkdownOpensRendered(t *testing.T) {
 		t.Errorf("directory README has no view switch:\n%s", body)
 	}
 }
+
+// TestReadmeHeaderVersions checks D048: with no look, the README name and
+// the switch of a directory page stay above the README. Version A puts them
+// in the header as a link after the directory path, and version B as the
+// last part of the path. In each version the README shows below the notice.
+func TestReadmeHeaderVersions(t *testing.T) {
+	s, _, repo := fixture(t)
+	src := filepath.Join(repo, "src")
+	readme := filepath.Join(src, "README.md")
+	if err := os.WriteFile(readme, []byte("# Shown title\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	link := urlpath.FileURL(readme)
+	header := func(body string) string {
+		i, j := strings.Index(body, "<header>"), strings.Index(body, "</header>")
+		if i < 0 || j < i {
+			t.Fatalf("page has no header:\n%.400s", body)
+		}
+		return body[i:j]
+	}
+	body := do(t, s, "GET", urlpath.FileURL(src)).Body.String()
+	if h := header(body); strings.Contains(h, "README.md") || strings.Contains(h, "md-switch") || strings.Contains(body, "look-") {
+		t.Errorf("no look: the header has the README name or the switch:\n%s", h)
+	}
+	if !strings.Contains(body, `<p class="readme-head"><a href="`+link+`">README.md</a>`) {
+		t.Errorf("no look: no README head above the README:\n%s", body)
+	}
+
+	for look, want := range map[string]string{
+		"a": ` <a class="readme-link" href="` + link + `">README.md</a> <button type="button" class="md-switch"`,
+		"b": `/<a class="readme-crumb" href="` + link + `">README.md</a> <button type="button" class="md-switch"`,
+	} {
+		if err := s.SetLook(look); err != nil {
+			t.Fatal(err)
+		}
+		body := do(t, s, "GET", urlpath.FileURL(src)).Body.String()
+		if h := header(body); !strings.Contains(h, want) || strings.Contains(h, `class="copy"`) {
+			t.Errorf("look %s: header does not end with the README name and the switch, or has Copy path:\n%s", look, h)
+		}
+		if !strings.Contains(body, `<span class="look">version `+strings.ToUpper(look)+`</span>`) {
+			t.Errorf("look %s: no version label", look)
+		}
+		if strings.Contains(body, "readme-head") || !strings.Contains(body, `<div class="readme">`) || !strings.Contains(body, `<h1 id="shown-title">`) {
+			t.Errorf("look %s: the README does not show below the notice with no head:\n%s", look, body)
+		}
+		// A file page keeps its header.
+		if h := header(do(t, s, "GET", link).Body.String()); !strings.Contains(h, `class="copy"`) || strings.Contains(h, "readme-") {
+			t.Errorf("look %s: the header of a file page changed:\n%s", look, h)
+		}
+		// A directory with no README has no name in the header.
+		if h := header(do(t, s, "GET", urlpath.FileURL(repo)).Body.String()); strings.Contains(h, "readme-") || strings.Contains(h, "md-switch") {
+			t.Errorf("look %s: a directory with no README has a README name:\n%s", look, h)
+		}
+	}
+	if err := s.SetLook("c"); err == nil {
+		t.Error("look c: no error")
+	}
+}

@@ -34,6 +34,10 @@ type Server struct {
 	home  string
 	css   []byte
 	js    []byte
+	// look is "a" or "b", the version of the place of the README name in the
+	// header of a directory page, for the owner's sign-off (D048). It is
+	// empty when no version is selected.
+	look string
 }
 
 // New returns a handler that serves the repositories in index. Home is the
@@ -55,6 +59,19 @@ const (
 	pathsPath = "/api/paths"
 	treePath  = "/api/tree"
 )
+
+// SetLook selects version "a" or "b" of the place of the README name in the
+// header of a directory page (D048). An empty look keeps the look of today,
+// with no label.
+func (s *Server) SetLook(look string) error {
+	look = strings.ToLower(look)
+	switch look {
+	case "", "a", "b":
+		s.look = look
+		return nil
+	}
+	return fmt.Errorf("unknown look %q: use a or b", look)
+}
 
 // MaxFileSize is the largest file that codeview shows (D020). A larger file
 // shows a notice with its size.
@@ -421,9 +438,12 @@ type page struct {
 	Readme  *readme
 	Groups  []repoGroup
 	Home    bool
+	// Look is the version of the look, "a" or "b", or empty (D048).
+	Look string
 }
 
 func (s *Server) write(w http.ResponseWriter, p page) {
+	p.Look = s.look
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	// D008: a reload must show the version on disk now.
@@ -434,15 +454,15 @@ func (s *Server) write(w http.ResponseWriter, p page) {
 	}
 }
 
-var pageTmpl = template.Must(template.New("page").Parse(`<!doctype html>
+var pageTmpl = template.Must(template.New("page").Funcs(template.FuncMap{"label": strings.ToUpper}).Parse(`<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{.Title}}</title>
+<title>{{with .Look}}{{label .}} · {{end}}{{.Title}}</title>
 <link rel="stylesheet" href="` + cssPath + `">
 </head>
-<body class="{{if .Tree}}shell{{else}}plain{{end}}">
+<body class="{{if .Tree}}shell{{else}}plain{{end}}{{with .Look}} look-{{.}}{{end}}">
 <header>{{template "header" .}}</header>
 {{- if .Tree}}
 <nav class="tree" data-root="{{.Tree.Root}}" aria-label="Files">
@@ -457,8 +477,12 @@ var pageTmpl = template.Must(template.New("page").Parse(`<!doctype html>
 <div class="col">
 <p class="notice">{{.Count}} entries. Open a file in the tree, or press t to find a file.</p>
 {{- with .Readme}}
+{{- if $.Look}}
+<div class="readme">{{template "content" .Content}}</div>
+{{- else}}
 <p class="readme-head"><a href="{{.URL}}">{{.Name}}</a>{{if .Content.Preview}} {{template "switch"}}{{end}}</p>
 {{template "content" .Content}}
+{{- end}}
 {{- end}}
 </div>
 {{- else if .Home}}
@@ -475,7 +499,8 @@ var pageTmpl = template.Must(template.New("page").Parse(`<!doctype html>
 <script src="` + jsPath + `"></script>
 </body>
 </html>
-{{define "header"}}<a href="/">codeview</a> {{range .Crumbs}}/{{if .URL}}<a href="{{.URL}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}{{end}}{{if .File}} <button type="button" class="copy" data-path="{{.Path}}" title="Copy the file path, with :line when a line is selected">Copy path</button>{{if .Content.Preview}} {{template "switch"}}{{end}}{{end}}{{end}}
+{{define "header"}}{{with .Look}}<span class="look">version {{label .}}</span>{{end}}<a href="/">codeview</a> {{range .Crumbs}}/{{if .URL}}<a href="{{.URL}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}{{end}}{{if .File}} <button type="button" class="copy" data-path="{{.Path}}" title="Copy the file path, with :line when a line is selected">Copy path</button>{{if .Content.Preview}} {{template "switch"}}{{end}}{{else if and .Look .Readme}}{{template "readme-link" .}}{{if .Readme.Content.Preview}} {{template "switch"}}{{end}}{{end}}{{end}}
+{{define "readme-link"}}{{if eq .Look "b"}}/<a class="readme-crumb" href="{{.Readme.URL}}">{{.Readme.Name}}</a>{{else}} <a class="readme-link" href="{{.Readme.URL}}">{{.Readme.Name}}</a>{{end}}{{end}}
 {{define "switch"}}<button type="button" class="md-switch" title="The rendered form shows. Click to show the Markdown source with line numbers.">Raw</button>{{end}}
 {{define "content"}}
 {{- if .Large}}
