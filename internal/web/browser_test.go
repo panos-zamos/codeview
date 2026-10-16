@@ -843,36 +843,66 @@ func TestHeadingLinkMarksHeading(t *testing.T) {
 	}
 }
 
-// TestReadmeHeaderSwitch checks D048: in each version, the switch in the
-// header of a directory page shows the source of the README, and a second
-// click shows the rendered form again.
+// TestReadmeHeaderSwitch checks D048 and D049: the switch in the header of a
+// directory page shows the source of the README, and a second click shows the
+// rendered form again. The switch also works after the directory page opens
+// in place (D024), and after back and forward.
 func TestReadmeHeaderSwitch(t *testing.T) {
 	s, _, repo := browserFixture(t)
 	writeFile(t, repo, "src/README.md", "# Shown title\n\nShown text.\n")
 	src := filepath.Join(repo, "src")
-	for _, look := range []string{"a", "b"} {
-		if err := s.SetLook(look); err != nil {
-			t.Fatal(err)
-		}
-		ctx, base := tab(t, s)
-		var preview, raw bool
-		var text string
-		run(t, ctx,
-			open(base+urlpath.FileURL(src)),
-			eval(`document.querySelector("header button.md-switch").click()`, nil),
-			eval(shown("main .md-preview h1"), &preview),
-			eval(shown("main .md-raw pre.chroma"), &raw),
-			eval(`document.querySelector("header button.md-switch").textContent`, &text),
-		)
-		if preview || !raw || text != "Preview" {
-			t.Errorf("look %s, after a click: rendered form shows %v, source shows %v, label %q", look, preview, raw, text)
-		}
-		run(t, ctx,
-			eval(`document.querySelector("header button.md-switch").click()`, nil),
-			eval(shown("main .md-preview h1"), &preview),
-		)
-		if !preview {
-			t.Errorf("look %s, after a second click: the rendered form does not show", look)
-		}
+	file := filepath.Join(src, "main.go")
+	ctx, base := tab(t, s)
+	const label = `document.querySelector("header button.md-switch").textContent`
+	const click = `document.querySelector("header button.md-switch").click()`
+	var preview, raw bool
+	var text string
+	run(t, ctx,
+		open(base+urlpath.FileURL(src)),
+		eval(click, nil),
+		eval(shown("main .md-preview h1"), &preview),
+		eval(shown("main .md-raw pre.chroma"), &raw),
+		eval(label, &text),
+	)
+	if preview || !raw || text != "Preview" {
+		t.Errorf("after a click: rendered form shows %v, source shows %v, label %q", preview, raw, text)
+	}
+	run(t, ctx,
+		eval(click, nil),
+		eval(shown("main .md-preview h1"), &preview),
+	)
+	if !preview {
+		t.Errorf("after a second click: the rendered form does not show")
+	}
+
+	// The directory page opens in place from the path in the header of a file.
+	var mark int
+	run(t, ctx,
+		open(base+urlpath.FileURL(file)),
+		eval(`document.querySelector('header a[href="' + `+jsString(urlpath.FileURL(src))+` + '"]').click()`, nil),
+		waitFor(`document.querySelector("main").dataset.path === `+jsString(src)),
+		eval(`window.__mark || 0`, &mark),
+		eval(click, nil),
+		eval(shown("main .md-raw pre.chroma"), &raw),
+		eval(label, &text),
+	)
+	if mark != 1 || !raw || text != "Preview" {
+		t.Errorf("in place: no full load %v, source shows %v after a click, label %q", mark == 1, raw, text)
+	}
+
+	// Back to the file and forward to the directory: the switch still works.
+	var before, after string
+	run(t, ctx,
+		eval(`history.back()`, nil),
+		waitFor(`document.querySelector("main").dataset.path === `+jsString(file)),
+		eval(`history.forward()`, nil),
+		waitFor(`document.querySelector("main").dataset.path === `+jsString(src)),
+		eval(label, &before),
+		eval(click, nil),
+		eval(label, &after),
+		eval(`window.__mark || 0`, &mark),
+	)
+	if before == after || mark != 1 {
+		t.Errorf("after back and forward: label %q, then %q after a click, no full load %v", before, after, mark == 1)
 	}
 }

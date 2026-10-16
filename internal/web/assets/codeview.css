@@ -17,9 +17,7 @@ body.shell header { grid-column: 1 / -1; }
 body.shell main { max-width: none; margin: 0; overflow: auto; }
 /* The code column: 120ch of code and 9ch of line numbers, in the code font, so that a notice and a README take the same width as the code. D031: the column starts at the tree, and the empty space is on the right. */
 main .col { max-width: calc(120ch + 9ch); margin: 0; font: 13px/20px ui-monospace, "JetBrains Mono", "DejaVu Sans Mono", Menlo, monospace; }
-main .col .notice, main .col .readme-head { font: 14px/1.45 system-ui, sans-serif; }
-main .col .readme-head { margin: 0; padding: 8px 0 0; border-top: 1px solid #d0d7de; }
-main .col .readme-head a { color: #0969da; text-decoration: none; font-weight: 600; }
+main .col .notice { font: 14px/1.45 system-ui, sans-serif; }
 main[data-kind="dir"] pre.chroma .line::before { cursor: default; }
 nav.tree { overflow: auto; border-right: 1px solid #d0d7de; padding: 4px 0 16px; font: 13px/20px ui-monospace, "JetBrains Mono", "DejaVu Sans Mono", Menlo, monospace; white-space: nowrap; }
 nav.tree a { color: #1f2328; text-decoration: none; }
@@ -65,7 +63,7 @@ nav.tree .size { color: #8c959f; padding-right: 8px; }
 
 /* D043: a Markdown file shows its rendered form first. The switch shows the highlighted source with line numbers. Its label names the view that a click opens, and it has no pressed look (D046, D047). The styling of the rendered form stays bare (D018). */
 .md[data-view="preview"] > .md-raw, .md[data-view="raw"] > .md-preview { display: none; }
-header button.md-switch, .readme-head button.md-switch { margin-left: 8px; font: 12px/18px system-ui, sans-serif; padding: 0 8px; border: 1px solid #d0d7de; border-radius: 4px; background: #f6f8fa; color: #1f2328; cursor: pointer; }
+header button.md-switch { margin-left: 8px; font: 12px/18px system-ui, sans-serif; padding: 0 8px; border: 1px solid #d0d7de; border-radius: 4px; background: #f6f8fa; color: #1f2328; cursor: pointer; }
 .md-preview { font: 14px/1.5 system-ui, sans-serif; padding: 8px 0 32px; overflow-wrap: anywhere; }
 .md-preview h1, .md-preview h2 { padding-bottom: 4px; border-bottom: 1px solid #d0d7de; }
 .md-preview h1 { font-size: 24px; } .md-preview h2 { font-size: 20px; color: inherit; margin: 24px 0 16px; } .md-preview h3 { font-size: 16px; }
@@ -82,8 +80,6 @@ header button.md-switch, .readme-head button.md-switch { margin-left: 8px; font:
 .md-preview a.anchor { margin-left: 8px; color: #8c959f; font-weight: 400; text-decoration: none; }
 .md-preview a.anchor:hover { color: #0969da; }
 
-/* D048: two versions of the place of the README name on a directory page, for the owner's sign-off. In each version, the name and the switch are in the header, and the README shows below the notice. With no -look flag, the name and the switch show above the README, as before. */
-header .look { margin-right: 12px; padding: 0 6px; border-radius: 4px; background: #fff8c5; color: #1f2328; }
+/* D048, D049: on a directory page, the README name and the switch are in the header. The name is a link of its own, with a gap after the directory path. The README shows below the notice, with a grey line above it. */
 main .col .readme { border-top: 1px solid #d0d7de; }
-/* Version A: the name is a link of its own after the directory path. Version B has no rule: the name is the last part of the path, as in the header of the README file page. */
 header a.readme-link { margin-left: 16px; font-weight: 600; }
